@@ -3,6 +3,8 @@ import { redirect } from 'next/navigation'
 import { Users, ChevronRight } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { getMyFamilies } from '@/lib/family-context'
+import { startFamilyEnabled } from '@/lib/feature-flags'
+import type { FamilyStatus } from '@/lib/family'
 import { SignOutButton } from './sign-out-button'
 
 /**
@@ -48,7 +50,7 @@ export default async function FamiliesPage() {
                     <span className="block font-medium">{f.name}</span>
                     <span className="block text-sm text-muted-foreground">
                       {f.role === 'admin' ? 'Admin' : f.role === 'committee' ? 'Committee' : 'Member'}
-                      {f.status !== 'active' && ' · not open yet'}
+                      {statusNote(f.status, f.role)}
                     </span>
                   </span>
                   <ChevronRight className="h-4 w-4 text-muted-foreground" />
@@ -58,10 +60,33 @@ export default async function FamiliesPage() {
           </ul>
         )}
 
+        {startFamilyEnabled() && (
+          <div className="mt-6 rounded-lg border border-dashed p-4 text-center text-sm">
+            <p className="text-muted-foreground">Organizing for a family that isn&apos;t on HomeKin yet?</p>
+            <Link href="/onboarding" className="mt-1 inline-block font-medium text-primary hover:underline">
+              Start a new family
+            </Link>
+          </div>
+        )}
+
         <div className="mt-8 flex justify-center">
           <SignOutButton />
         </div>
       </div>
     </main>
   )
+}
+
+/** Why a family in the list can't be used normally yet, if it can't. */
+function statusNote(status: FamilyStatus, role: string): string {
+  switch (status) {
+    case 'setup':
+      return role === 'admin' ? ' · setup not finished' : ' · not open yet'
+    case 'pending_approval':
+      return ' · waiting for approval'
+    case 'suspended':
+      return ' · suspended'
+    default:
+      return ''
+  }
 }

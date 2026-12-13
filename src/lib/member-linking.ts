@@ -97,6 +97,9 @@ export async function claimInviteCode(
     .maybeSingle()
   if (!current || current.used_at) return null
   if (current.expires_at && new Date(current.expires_at as string) < new Date()) return null
+  // A family still being set up (or waiting for approval, or suspended) admits
+  // nobody yet. Checked before claiming, so the code stays usable for later.
+  if (!(await isFamilyOpen(service, current.family_id as string))) return null
 
   const claimedAt = new Date().toISOString()
   const { data: claimed } = await service
@@ -137,12 +140,9 @@ export async function releaseInviteClaim(
     .is('used_by', null)
 }
 
-/**
- * The platform's only family, while there is just one. Keeps the original
- * single-family signup working (no code needed to land in it) until the
- * "start or join a family" signup replaces it.
- */
-export async function soleFamily(service: SupabaseClient): Promise<string | null> {
-  const { data } = await service.from('families').select('id').limit(2)
-  return data && data.length === 1 ? (data[0].id as string) : null
+/** Whether a family is open to new members: only `active` ones are. */
+export async function isFamilyOpen(service: SupabaseClient, familyId: string): Promise<boolean> {
+  const { data } = await service.from('families').select('status').eq('id', familyId).maybeSingle()
+  return data?.status === 'active'
 }
+

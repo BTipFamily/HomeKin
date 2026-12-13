@@ -51,6 +51,9 @@ function fakeDb(tables: Record<string, Row[]>) {
       eq: (col: string, v: unknown) => (filters.push((r) => r[col] === v), chain),
       neq: (col: string, v: unknown) => (filters.push((r) => r[col] !== v), chain),
       is: (col: string, v: unknown) => (filters.push((r) => (r[col] ?? null) === v), chain),
+      ilike: (col: string, v: string) => (
+        filters.push((r) => String(r[col] ?? '').toLowerCase() === v.toLowerCase()), chain
+      ),
       order: (col: string, o?: { ascending?: boolean }) => (
         (sort = { col, asc: o?.ascending !== false }), chain
       ),
@@ -67,9 +70,18 @@ function fakeDb(tables: Record<string, Row[]>) {
 }
 
 const user = (overrides: Partial<User> = {}) =>
-  ({ id: 'user-1', email: 'Jane@Example.com', user_metadata: { name: 'Jane' }, ...overrides }) as User
+  ({
+    id: 'user-1',
+    email: 'Jane@Example.com',
+    email_confirmed_at: '2026-12-13T00:00:00Z',
+    user_metadata: { name: 'Jane' },
+    ...overrides,
+  }) as User
 
-const twoFamilies = () => [{ id: 'fam-a' }, { id: 'fam-b' }]
+const twoFamilies = () => [
+  { id: 'fam-a', status: 'active' },
+  { id: 'fam-b', status: 'active' },
+]
 
 describe('provisionMember across families', () => {
   test('an existing login with a valid code for family B gets a new row in B, A untouched', async () => {
@@ -206,14 +218,102 @@ describe('provisionMember across families', () => {
     expect(members[0]).toMatchObject({ auth_user_id: 'user-1', created_by_proxy: false })
   })
 
-  test('with one family on the platform, a new login joins it without a code', async () => {
-    const members: Row[] = []
-    const db = fakeDb({ members, invite_codes: [], families: [{ id: 'fam-only' }] })
+  test('a new login with no code joins nobody, even when only one family exists', async () => {
+    // The organizer starting a family: before families existed this fell back
+    // to the platform's only family and would have dropped them into it.
+    const members: Row[] = [
+      { id: 'm-other', family_id: 'fam-only', auth_user_id: 'someone-else', email: 'x@y.com' },
+    ]
+    const db = fakeDb({ members, invite_codes: [], families: [{ id: 'fam-only', status: 'active' }] })
 
     const result = await provisionMember(db, user(), null)
 
-    expect(result).toMatchObject({ familyId: 'fam-only', joinedByInvite: false })
+    expect(result).toBeNull()
     expect(members).toHaveLength(1)
-    expect(members[0]).toMatchObject({ family_id: 'fam-only', role: 'member' })
+  })
+
+  test('a pre-added profile is never claimed on the address alone', async () => {
+    // Any family's admin can pre-add any address, and a project that
+    // auto-confirms signups never checks one: without a code, matching on the
+    // address would hand over the profile or pull the person into that family.
+    const members: Row[] = [
+      {
+        id: 'proxy-a',
+        family_id: 'fam-a',
+        auth_user_id: null,
+        email: 'JANE@example.com',
+        created_by_proxy: true,
+        created_at: '2026-01-01',
+      },
+    ]
+    const db = fakeDb({ members, invite_codes: [], families: twoFamilies() })
+
+    expect(await provisionMember(db, user(), null)).toBeNull()
+    expect(members).toHaveLength(1)
+    expect(members[0].auth_user_id).toBeNull()
+  })
+
+  test('an unconfirmed address never claims a pre-added profile', async () => {
+    const members: Row[] = [
+      {
+        id: 'proxy-a',
+        family_id: 'fam-a',
+        auth_user_id: null,
+        email: 'jane@example.com',
+        created_by_proxy: true,
+        created_at: '2026-01-01',
+      },
+    ]
+    const db = fakeDb({ members, invite_codes: [], families: twoFamilies() })
+
+    expect(await provisionMember(db, user({ email_confirmed_at: undefined }), null)).toBeNull()
+    expect(members[0].auth_user_id).toBeNull()
+  })
+
+  test('profiles pre-added in two families need a code to say which', async () => {
+    const proxy = (id: string, family: string) => ({
+      id,
+      family_id: family,
+      auth_user_id: null,
+      email: 'jane@example.com',
+      created_by_proxy: true,
+      created_at: '2026-01-01',
+    })
+    const members: Row[] = [proxy('proxy-a', 'fam-a'), proxy('proxy-b', 'fam-b')]
+    const db = fakeDb({ members, invite_codes: [], families: twoFamilies() })
+
+    expect(await provisionMember(db, user(), null)).toBeNull()
+    expect(members.every((m) => m.auth_user_id === null)).toBe(true)
+  })
+
+  test('a profile pre-added in a family that is not open yet is not claimed', async () => {
+    const members: Row[] = [
+      {
+        id: 'proxy-s',
+        family_id: 'fam-setup',
+        auth_user_id: null,
+        email: 'jane@example.com',
+        created_by_proxy: true,
+        created_at: '2026-01-01',
+      },
+    ]
+    const db = fakeDb({ members, invite_codes: [], families: [{ id: 'fam-setup', status: 'setup' }] })
+
+    expect(await provisionMember(db, user(), null)).toBeNull()
+    expect(members[0].auth_user_id).toBeNull()
+  })
+
+  test("an invite code for a family that is not open yet admits nobody and stays unused", async () => {
+    const members: Row[] = []
+    const codes: Row[] = [{ code: 'EARLY', family_id: 'fam-setup', used_at: null, expires_at: null }]
+    const db = fakeDb({
+      members,
+      invite_codes: codes,
+      families: [{ id: 'fam-setup', status: 'pending_approval' }],
+    })
+
+    expect(await provisionMember(db, user(), 'EARLY')).toBeNull()
+    expect(members).toHaveLength(0)
+    expect(codes[0].used_at).toBeNull()
   })
 })

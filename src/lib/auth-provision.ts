@@ -11,7 +11,6 @@ import {
   finishInviteClaim,
   normalizeEmail,
   releaseInviteClaim,
-  soleFamily,
 } from '@/lib/member-linking'
 
 export type Provisioned = {
@@ -31,8 +30,18 @@ export type Provisioned = {
  *
  * The family is, in order: the one the invite code belongs to; the one the
  * caller says is active, if the login is already in it; the login's only (or
- * first) family; the platform's only family. With none of those there is no
- * family to join and this returns null without creating anything.
+ * first) family. With none of those this returns null without creating
+ * anything: a login with no code and no family is either an organizer about to
+ * start a family or a relative who needs an invite, and neither should land in
+ * someone else's family. (Before families existed this fell back to the
+ * platform's only family, which would have dropped every new organizer into
+ * the original one.)
+ *
+ * A profile pre-added for this address is claimed only through an invite code
+ * of its family, never on the address alone. An address is weak proof (a
+ * project that auto-confirms signups never checks it), and any family's admin
+ * can pre-add any address, so matching on it would let a stranger take over a
+ * profile, or pull someone into a family they never chose.
  *
  * A login can belong to several families, so every lookup here is scoped to the
  * chosen family: the service role bypasses RLS, and an unscoped lookup would
@@ -60,7 +69,7 @@ export async function provisionMember(
     invitedTo ??
     memberships.find((m) => m.family_id === options?.activeFamilyId)?.family_id ??
     memberships[0]?.family_id ??
-    (await soleFamily(service))
+    null
 
   if (!familyId) return null
 
