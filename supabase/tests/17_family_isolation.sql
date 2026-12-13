@@ -277,6 +277,86 @@ end $$;
 reset role;
 
 -- ============================================================
+-- every reference must stay in one family (checked as superuser, the way the
+-- service-role client writes, so only the trigger stands in the way)
+-- ============================================================
+do $$
+begin
+  begin
+    insert into direct_messages (sender_id, recipient_id, body)
+    values ('17100000-0000-0000-0000-0000000000a1', '17100000-0000-0000-0000-0000000000b1', 'across');
+    perform assert('a direct message cannot name a member of another family', false);
+  exception when check_violation then
+    perform assert('a direct message cannot name a member of another family', true);
+  end;
+
+  begin
+    insert into relationships (member_id, related_member_id, relationship_type, parent_child_kind)
+    values ('17100000-0000-0000-0000-0000000000a1', '17100000-0000-0000-0000-0000000000b3',
+            'parent_child', 'biological');
+    perform assert('a relationship cannot reach into another family', false);
+  exception when check_violation then
+    perform assert('a relationship cannot reach into another family', true);
+  end;
+
+  begin
+    insert into signups (sub_event_id, member_id, headcount)
+    values ('17300000-0000-0000-0000-00000000000b', '17100000-0000-0000-0000-0000000000a1', 1);
+    perform assert('a member cannot sign up for another family''s event', false);
+  exception when check_violation then
+    perform assert('a member cannot sign up for another family''s event', true);
+  end;
+
+  begin
+    insert into balances (member_id, reunion_id, amount_owed)
+    values ('17100000-0000-0000-0000-0000000000a1', '17200000-0000-0000-0000-00000000000b', 1);
+    perform assert('a balance cannot pair a member with another family''s reunion', false);
+  exception when check_violation then
+    perform assert('a balance cannot pair a member with another family''s reunion', true);
+  end;
+
+  begin
+    update relationships set related_member_id = '17100000-0000-0000-0000-0000000000b3'
+    where member_id = '17100000-0000-0000-0000-0000000000a1';
+    perform assert('an update cannot repoint a reference into another family', false);
+  exception when check_violation then
+    perform assert('an update cannot repoint a reference into another family', true);
+  end;
+
+  insert into direct_messages (sender_id, recipient_id, body)
+  values ('17100000-0000-0000-0000-0000000000a1', '17100000-0000-0000-0000-0000000000a3', 'within');
+  perform assert('references within one family still work', true);
+end $$;
+
+-- ============================================================
+-- invite codes: no one signed out can list them
+-- ============================================================
+grant usage on schema public to anon;
+grant select on invite_codes to anon;
+set role anon;
+do $$
+declare v_count integer;
+begin
+  select count(*) into v_count from invite_codes;
+  perform assert('signed out, no invite code is readable', v_count = 0);
+end $$;
+reset role;
+
+do $$
+declare v_code text;
+begin
+  select code into v_code from invite_codes
+  where reunion_id = '17200000-0000-0000-0000-00000000000b';
+  set local role anon;
+  perform assert('check_invite_code answers for one exact code',
+    check_invite_code(lower(v_code)) = 'valid');
+  perform assert('check_invite_code says invalid for an unknown code',
+    check_invite_code('NOPE0000') = 'invalid');
+  reset role;
+end $$;
+reset role;
+
+-- ============================================================
 -- a, forged header = B: sees nothing
 -- ============================================================
 select as_user('17a00000-0000-0000-0000-0000000000a1', '17f00000-0000-0000-0000-00000000000b');
