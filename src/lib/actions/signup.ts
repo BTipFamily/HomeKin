@@ -4,6 +4,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createServiceClient } from '@/lib/supabase/server'
 import { sendEmail } from '@/lib/email'
 import { isEmailConfigured } from '@/lib/email-config'
+import { startFamilyEnabled } from '@/lib/feature-flags'
+import { isFamilyOpen } from '@/lib/member-linking'
 import {
   appOrigin,
   buildConfirmUrl,
@@ -29,8 +31,11 @@ export type SignupResult =
    * to Supabase's built-in mailer.
    */
   | { status: 'delivery_unavailable' }
-  | { status: 'invalid_code'; reason: 'invalid' | 'used' | 'expired' }
+  | { status: 'invalid_code'; reason: InviteCodeProblem }
   | { status: 'error'; message: string }
+
+/** Why an invite code cannot be used. `not_open`: its family is not active yet. */
+export type InviteCodeProblem = 'invalid' | 'used' | 'expired' | 'not_open'
 
 type SignupInput = {
   name: string
@@ -80,18 +85,84 @@ export async function startSignup(input: SignupInput): Promise<SignupResult> {
   const codeCheck = await checkInviteCode(service, code)
   if (codeCheck !== 'valid') return { status: 'invalid_code', reason: codeCheck }
 
-  const metadata = {
-    name,
-    phone: input.phone?.trim() || null,
-    family_branch: input.familyBranch?.trim() || null,
-    invite_code: code,
-  }
-
-  const link = await generateSignupLink(service, {
+  return createAccountAndEmailLink(service, {
     email,
     password: input.password,
-    metadata,
+    name,
+    metadata: {
+      name,
+      phone: input.phone?.trim() || null,
+      family_branch: input.familyBranch?.trim() || null,
+      invite_code: code,
+    },
+    next: '/dashboard',
+    inviteCode: code,
   })
+}
+
+/**
+ * Creates the account of someone starting a new family, and emails the link
+ * that brings them to the onboarding steps.
+ *
+ * No invite code: they are not joining anyone. After confirmation the login
+ * belongs to no family (provisionMember creates nothing without a code), and
+ * /onboarding is where the family gets made.
+ */
+export async function startFamilySignup(input: {
+  name: string
+  email: string
+  password: string
+}): Promise<SignupResult> {
+  if (!startFamilyEnabled()) {
+    return { status: 'error', message: 'Starting a new family is not open yet.' }
+  }
+
+  const email = (input.email ?? '').trim().toLowerCase()
+  const name = (input.name ?? '').trim()
+
+  if (!name) return { status: 'error', message: 'Enter your name.' }
+  if (!EMAIL_RE.test(email)) {
+    return { status: 'error', message: `"${input.email}" is not a valid email address.` }
+  }
+  if ((input.password ?? '').length < MIN_PASSWORD_LENGTH) {
+    return {
+      status: 'error',
+      message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
+    }
+  }
+
+  if (!canDeliverOurselves()) return { status: 'delivery_unavailable' }
+
+  return createAccountAndEmailLink(createServiceClient(), {
+    email,
+    password: input.password,
+    name,
+    metadata: { name, intent: 'start_family' },
+    next: '/onboarding',
+    inviteCode: null,
+  })
+}
+
+/** The account and the email, shared by both ways in. */
+async function createAccountAndEmailLink(
+  service: SupabaseClient,
+  {
+    email,
+    password,
+    name,
+    metadata,
+    next,
+    inviteCode,
+  }: {
+    email: string
+    password: string
+    name: string
+    metadata: Record<string, unknown>
+    next: string
+    inviteCode: string | null
+  }
+): Promise<SignupResult> {
+  const link = await generateSignupLink(service, { email, password, metadata, next })
 
   if ('error' in link) return { status: 'error', message: link.error }
   if (link.alreadyConfirmed) return { status: 'account_active' }
@@ -100,8 +171,8 @@ export async function startSignup(input: SignupInput): Promise<SignupResult> {
     origin: appOrigin(),
     tokenHash: link.tokenHash,
     type: link.type,
-    next: '/dashboard',
-    inviteCode: code,
+    next,
+    inviteCode,
   })
 
   const result = await sendEmail({
@@ -204,16 +275,17 @@ type SupabaseLike = SupabaseClient
 async function checkInviteCode(
   service: SupabaseLike,
   code: string
-): Promise<'valid' | 'invalid' | 'used' | 'expired'> {
+): Promise<'valid' | InviteCodeProblem> {
   const { data, error } = await service
     .from('invite_codes')
-    .select('id, used_at, expires_at')
+    .select('id, used_at, expires_at, family_id')
     .eq('code', code)
     .maybeSingle()
 
   if (error || !data) return 'invalid'
   if (data.used_at) return 'used'
   if (data.expires_at && new Date(data.expires_at) < new Date()) return 'expired'
+  if (!(await isFamilyOpen(service, data.family_id as string))) return 'not_open'
   return 'valid'
 }
 
@@ -242,13 +314,14 @@ async function generateSignupLink(
     email,
     password,
     metadata,
-  }: { email: string; password: string; metadata: Record<string, unknown> }
+    next,
+  }: { email: string; password: string; metadata: Record<string, unknown>; next: string }
 ): Promise<GeneratedLink> {
   const { data, error } = await service.auth.admin.generateLink({
     type: 'signup',
     email,
     password,
-    options: { data: metadata, redirectTo: `${appOrigin()}/dashboard` },
+    options: { data: metadata, redirectTo: `${appOrigin()}${next}` },
   })
 
   const tokenHash = data?.properties?.hashed_token
@@ -268,7 +341,7 @@ async function generateSignupLink(
   const existing = await service.auth.admin.generateLink({
     type: 'magiclink',
     email,
-    options: { redirectTo: `${appOrigin()}/dashboard` },
+    options: { redirectTo: `${appOrigin()}${next}` },
   })
 
   const existingHash = existing.data?.properties?.hashed_token

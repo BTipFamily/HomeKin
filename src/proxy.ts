@@ -106,6 +106,13 @@ export async function proxy(request: NextRequest) {
   // session is already resolved above for every request, so the marketing page
   // never has to read a cookie to find out who is looking at it.
   const hasError = request.nextUrl.searchParams.has('error')
+  // Already signed in and wanting to start a family: no second account needed.
+  if (user && pathname === '/signup/start') {
+    const url = request.nextUrl.clone()
+    url.pathname = '/onboarding'
+    url.search = ''
+    return NextResponse.redirect(url)
+  }
   if (user && !hasError && (pathname === '/' || pathname === '/login' || pathname === '/signup')) {
     const url = request.nextUrl.clone()
     url.pathname = '/dashboard'
@@ -126,7 +133,15 @@ export async function proxy(request: NextRequest) {
   // Otherwise the cookie is trusted as-is. The database checks it on every
   // query, so a stale one shows an empty page at worst, and the app layout
   // catches that and sends the person to choose.
-  if (user && !isPublicPath && !pathname.startsWith('/api/') && !pathname.startsWith('/families')) {
+  // /onboarding is left out like /families: a new organizer has no family yet,
+  // and sending them to choose one would loop.
+  if (
+    user &&
+    !isPublicPath &&
+    !pathname.startsWith('/api/') &&
+    !pathname.startsWith('/families') &&
+    !pathname.startsWith('/onboarding')
+  ) {
     const familyParam = request.nextUrl.searchParams.get(FAMILY_PARAM)
     const cookieFamily = request.cookies.get(FAMILY_COOKIE)?.value
 

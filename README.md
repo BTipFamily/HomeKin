@@ -464,6 +464,7 @@ Run them in the Supabase SQL editor (or `supabase db push` if you use the CLI).
 | `036_webhook_events_and_refunds` | `webhook_events` and its claim/complete functions; `payments.stripe_payment_intent_id` and `stripe_refund_id`, so a refund taken at Stripe lands in the ledger once |
 | `037_families` | `families` and `platform_admins`; `family_id` on every table, a restrictive family-wall policy per table, and family-aware `get_my_role`, `get_my_member_id` and `my_families` |
 | `038_family_wall_hardening` | every reference column must stay in one family; invite codes no longer readable while signed out, checked through `check_invite_code` |
+| `039_family_onboarding` | invite codes of a family that is not active yet answer `not_open`; one family in setup per organizer |
 
 If a feature's button appears but fails when clicked, an unapplied migration is
 the first thing to check — the UI does not gate on schema version.

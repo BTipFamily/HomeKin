@@ -11,8 +11,9 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { CheckCircle2, AlertCircle, Eye, EyeOff } from 'lucide-react'
+import { startFamilyEnabled } from '@/lib/feature-flags'
 
-type InviteStatus = 'checking' | 'valid' | 'invalid' | 'used' | 'expired'
+type InviteStatus = 'checking' | 'valid' | 'invalid' | 'used' | 'expired' | 'not_open'
 
 /** What the confirmation screen should say once an account exists. */
 type SentState = { existingAccount: boolean }
@@ -53,7 +54,9 @@ function SignupForm() {
 
     const status = error ? 'invalid' : data
     setInviteStatus(
-      status === 'valid' || status === 'used' || status === 'expired' ? status : 'invalid'
+      status === 'valid' || status === 'used' || status === 'expired' || status === 'not_open'
+        ? status
+        : 'invalid'
     )
   }
 
@@ -94,7 +97,9 @@ function SignupForm() {
               ? 'That invite code has already been used.'
               : result.reason === 'expired'
                 ? 'That invite code has expired. Ask an admin for a new one.'
-                : 'That invite code is not valid.'
+                : result.reason === 'not_open'
+                  ? 'That family is not open on HomeKin yet. Try the link again once it is.'
+                  : 'That invite code is not valid.'
           )
           return
         case 'error':
@@ -330,6 +335,11 @@ function SignupForm() {
                 <AlertCircle className="h-3 w-3" /> This code has expired
               </p>
             )}
+            {inviteStatus === 'not_open' && (
+              <p className="flex items-center gap-1 text-xs text-destructive">
+                <AlertCircle className="h-3 w-3" /> This family is not open on HomeKin yet
+              </p>
+            )}
           </div>
 
           {/* Profile fields — only show if code is valid */}
@@ -411,6 +421,14 @@ function SignupForm() {
             Sign in
           </a>
         </p>
+        {startFamilyEnabled() && (
+          <p className="mt-2 text-center text-sm text-muted-foreground">
+            No invite? Organizing for your family?{' '}
+            <a href="/signup/start" className="font-medium text-primary hover:underline">
+              Start a new family
+            </a>
+          </p>
+        )}
       </CardContent>
     </Card>
   )

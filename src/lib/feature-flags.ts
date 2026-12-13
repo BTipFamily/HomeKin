@@ -13,3 +13,27 @@
 export function facebookPhotoEnabled(): boolean {
   return process.env.NEXT_PUBLIC_FACEBOOK_PHOTO_ENABLED === 'true'
 }
+
+/**
+ * "Start a new family" at signup, and the onboarding steps behind it.
+ *
+ * Off until Stripe Connect lets each family take card payments into its own
+ * account (phase 5): until then a new family's card payments would land in the
+ * platform's Stripe account. Relatives joining with an invite code are not
+ * affected either way.
+ *
+ * NEXT_PUBLIC_ because the signup page renders the link from it, so changing it
+ * needs a redeploy.
+ */
+export function startFamilyEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_START_FAMILY_ENABLED === 'true'
+}
+
+/**
+ * Whether a family that finishes onboarding waits for a platform admin before
+ * relatives can join. On unless explicitly switched off: the safe default for
+ * the first weeks, and a kill switch afterwards.
+ */
+export function familyRequiresApproval(): boolean {
+  return process.env.FAMILY_REQUIRES_APPROVAL !== 'false'
+}

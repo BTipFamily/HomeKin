@@ -356,6 +356,40 @@ begin
 end $$;
 reset role;
 
+-- A family still in setup admits nobody: its code says not_open, and says
+-- valid again once the family is active.
+do $$
+declare v_code text;
+begin
+  insert into families (id, name, slug, status, created_by) values
+    ('17f00000-0000-0000-0000-00000000000c', 'Family C', 'fam-c', 'setup',
+     '17a00000-0000-0000-0000-0000000000b1');
+  insert into members (id, family_id, auth_user_id, name, email, role) values
+    ('17100000-0000-0000-0000-0000000000c1', '17f00000-0000-0000-0000-00000000000c',
+     '17a00000-0000-0000-0000-0000000000b1', 'C Organizer', 'b@x.com', 'admin');
+  insert into invite_codes (created_by) values ('17100000-0000-0000-0000-0000000000c1')
+    returning code into v_code;
+
+  perform assert('a code for a family still in setup says not_open',
+    check_invite_code(v_code) = 'not_open');
+
+  update families set status = 'active' where id = '17f00000-0000-0000-0000-00000000000c';
+  perform assert('the same code works once the family is active',
+    check_invite_code(v_code) = 'valid');
+
+  begin
+    insert into families (name, slug, status, created_by) values
+      ('Family C2', 'fam-c2', 'setup', '17a00000-0000-0000-0000-0000000000b1');
+    update families set status = 'setup' where id = '17f00000-0000-0000-0000-00000000000c';
+    perform assert('one organizer cannot have two families in setup', false);
+  exception when unique_violation then
+    perform assert('one organizer cannot have two families in setup', true);
+  end;
+
+  delete from families where id = '17f00000-0000-0000-0000-00000000000c';
+  delete from families where slug = 'fam-c2';
+end $$;
+
 -- ============================================================
 -- a, forged header = B: sees nothing
 -- ============================================================

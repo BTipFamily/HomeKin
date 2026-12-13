@@ -97,6 +97,9 @@ export async function claimInviteCode(
     .maybeSingle()
   if (!current || current.used_at) return null
   if (current.expires_at && new Date(current.expires_at as string) < new Date()) return null
+  // A family still being set up (or waiting for approval, or suspended) admits
+  // nobody yet. Checked before claiming, so the code stays usable for later.
+  if (!(await isFamilyOpen(service, current.family_id as string))) return null
 
   const claimedAt = new Date().toISOString()
   const { data: claimed } = await service
@@ -137,12 +140,45 @@ export async function releaseInviteClaim(
     .is('used_by', null)
 }
 
+/** Whether a family is open to new members: only `active` ones are. */
+export async function isFamilyOpen(service: SupabaseClient, familyId: string): Promise<boolean> {
+  const { data } = await service.from('families').select('status').eq('id', familyId).maybeSingle()
+  return data?.status === 'active'
+}
+
 /**
- * The platform's only family, while there is just one. Keeps the original
- * single-family signup working (no code needed to land in it) until the
- * "start or join a family" signup replaces it.
+ * A profile someone added ahead of time for this address, when exactly one open
+ * family has one. Lets a pre-added relative sign in without their invite code:
+ * an admin of that family already vouched for the address, and Supabase has
+ * verified it.
+ *
+ * Several families with a profile for the same address is ambiguous, so it
+ * returns nothing and the person needs an invite code to say which.
  */
-export async function soleFamily(service: SupabaseClient): Promise<string | null> {
-  const { data } = await service.from('families').select('id').limit(2)
-  return data && data.length === 1 ? (data[0].id as string) : null
+export async function findOnlyClaimableMember(
+  service: SupabaseClient,
+  email: string
+): Promise<(ClaimableMember & { familyId: string }) | null> {
+  const normalized = normalizeEmail(email)
+  if (!normalized) return null
+
+  // ilike narrows the read in the database (it can only over-match: `_` and
+  // `%` are wildcards there); the exact comparison below decides.
+  const { data } = await service
+    .from('members')
+    .select('id, email, family_id')
+    .eq('created_by_proxy', true)
+    .is('auth_user_id', null)
+    .ilike('email', normalized)
+    .order('created_at', { ascending: true })
+
+  const matches = ((data ?? []) as { id: string; email: string; family_id: string }[]).filter(
+    (m) => normalizeEmail(m.email) === normalized
+  )
+  const families = new Set(matches.map((m) => m.family_id))
+  if (families.size !== 1) return null
+
+  const match = matches[0]
+  if (!(await isFamilyOpen(service, match.family_id))) return null
+  return { id: match.id, email: match.email, familyId: match.family_id }
 }
