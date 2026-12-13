@@ -1,4 +1,9 @@
-import { findClaimableMember, normalizeEmail, redeemInviteCode } from '@/lib/member-linking'
+import {
+  findClaimableMember,
+  inviteCodeFamily,
+  normalizeEmail,
+  redeemInviteCode,
+} from '@/lib/member-linking'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 type Row = {
@@ -7,6 +12,7 @@ type Row = {
   created_by_proxy: boolean
   auth_user_id: string | null
   created_at: string
+  family_id?: string
 }
 
 /**
@@ -162,5 +168,70 @@ describe('redeemInviteCode', () => {
     await redeemInviteCode(client, '', 'member-9')
     await redeemInviteCode(client, '   ', 'member-9')
     expect(updates).toHaveLength(0)
+  })
+})
+
+describe('findClaimableMember across families', () => {
+  test('only claims a profile in the family being joined', async () => {
+    const { client } = fakeClient([
+      row({ id: 'other-family', family_id: 'fam-b', created_at: '2025-01-01T00:00:00Z' }),
+      row({ id: 'this-family', family_id: 'fam-a' }),
+    ])
+    expect(await findClaimableMember(client, 'jane@example.com', 'fam-a')).toMatchObject({
+      id: 'this-family',
+    })
+  })
+
+  test('finds nothing when the only match is in another family', async () => {
+    const { client } = fakeClient([row({ family_id: 'fam-b' })])
+    expect(await findClaimableMember(client, 'jane@example.com', 'fam-a')).toBeNull()
+  })
+})
+
+describe('redeemInviteCode within a family', () => {
+  test('scopes the update to the family joined', async () => {
+    const { client, updates } = fakeClient([])
+    await redeemInviteCode(client, 'abc123', 'member-9', 'fam-a')
+    const update = updates[0] as { filters: { col: string; value: unknown }[] }
+    expect(update.filters).toContainEqual({ col: 'family_id', value: 'fam-a' })
+  })
+})
+
+describe('inviteCodeFamily', () => {
+  function codeClient(code: Record<string, unknown> | null) {
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      maybeSingle: () => Promise.resolve({ data: code, error: null }),
+    }
+    return { from: () => chain } as unknown as SupabaseClient
+  }
+
+  test('returns the family of an unused, unexpired code', async () => {
+    const client = codeClient({ family_id: 'fam-a', used_at: null, expires_at: null })
+    expect(await inviteCodeFamily(client, 'abc123')).toBe('fam-a')
+  })
+
+  test('refuses a code that was already used', async () => {
+    const client = codeClient({
+      family_id: 'fam-a',
+      used_at: '2026-01-01T00:00:00Z',
+      expires_at: null,
+    })
+    expect(await inviteCodeFamily(client, 'abc123')).toBeNull()
+  })
+
+  test('refuses an expired code', async () => {
+    const client = codeClient({
+      family_id: 'fam-a',
+      used_at: null,
+      expires_at: '2000-01-01T00:00:00Z',
+    })
+    expect(await inviteCodeFamily(client, 'abc123')).toBeNull()
+  })
+
+  test('returns null without a code or for an unknown one', async () => {
+    expect(await inviteCodeFamily(codeClient(null), '')).toBeNull()
+    expect(await inviteCodeFamily(codeClient(null), 'nope')).toBeNull()
   })
 })

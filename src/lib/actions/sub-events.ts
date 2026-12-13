@@ -128,9 +128,10 @@ async function applyDeleteSubEvent(eventId: string, reunionId: string) {
   } = await supabase.auth.getUser()
   if (!user) throw new Error('Not authenticated')
 
+  // RLS returns the caller's row in the active family only.
   const { data: member } = await supabase
     .from('members')
-    .select('role')
+    .select('role, family_id')
     .eq('auth_user_id', user.id)
     .single()
   if (!member || !['committee', 'admin'].includes(member.role)) {
@@ -138,7 +139,11 @@ async function applyDeleteSubEvent(eventId: string, reunionId: string) {
   }
 
   const serviceClient = createServiceClient()
-  const { error } = await serviceClient.from('sub_events').delete().eq('id', eventId)
+  const { error } = await serviceClient
+    .from('sub_events')
+    .delete()
+    .eq('id', eventId)
+    .eq('family_id', member.family_id)
   if (error) throw new Error(error.message)
 
   revalidatePath(`/reunion/${reunionId}/events`)
@@ -311,7 +316,7 @@ export async function updateSubEvent(
       }
     }
 
-    const { error } = await supabase
+    const { data: updated, error } = await supabase
       .from('sub_events')
       .update({
         name,
@@ -327,8 +332,15 @@ export async function updateSubEvent(
         ...geoFields,
       })
       .eq('id', eventId)
+      .select('id')
 
     if (error) throw new Error(error.message)
+    // RLS turns an update the caller may not make (wrong role or another
+    // family's event) into zero rows, not an error. Stop here, before the
+    // service-role syncs below touch that event's deadlines and tiers.
+    if (!updated || updated.length === 0) {
+      throw new Error('That event could not be found, or you cannot edit it.')
+    }
     await syncDeadlines(eventId, deadlines)
     await syncTiers(eventId, tiers)
   } catch (e) {

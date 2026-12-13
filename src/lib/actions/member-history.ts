@@ -23,7 +23,10 @@ import {
   type ReportRow,
 } from '@/lib/member-history'
 
-async function currentMember(): Promise<{ id: string; role: string }> {
+type Viewer = { id: string; role: string; family_id: string }
+
+/** The caller's member row in the active family (RLS scopes it). */
+async function currentMember(): Promise<Viewer> {
   const supabase = await createClient()
   const {
     data: { user },
@@ -32,19 +35,21 @@ async function currentMember(): Promise<{ id: string; role: string }> {
 
   const { data: member } = await supabase
     .from('members')
-    .select('id, role')
+    .select('id, role, family_id')
     .eq('auth_user_id', user.id)
     .single()
   if (!member) throw new Error('Member not found')
-  return member as { id: string; role: string }
+  return member as Viewer
 }
 
 /** Reference data shared by every history query. */
-async function loadContext(): Promise<{ events: HistoryEvent[]; reunions: HistoryReunion[] }> {
+async function loadContext(
+  familyId: string
+): Promise<{ events: HistoryEvent[]; reunions: HistoryReunion[] }> {
   const service = createServiceClient()
   const [{ data: events }, { data: reunions }] = await Promise.all([
-    service.from('sub_events').select('id, reunion_id, name, date'),
-    service.from('reunions').select('id, name, year'),
+    service.from('sub_events').select('id, reunion_id, name, date').eq('family_id', familyId),
+    service.from('reunions').select('id, name, year').eq('family_id', familyId),
   ])
   return {
     events: (events ?? []) as HistoryEvent[],
@@ -73,16 +78,19 @@ export async function getMemberHistory(memberId: string): Promise<MemberHistory>
     service
       .from('signups')
       .select('sub_event_id, headcount, status, created_at')
-      .eq('member_id', memberId),
+      .eq('member_id', memberId)
+      .eq('family_id', viewer.family_id),
     service
       .from('balances')
       .select('id, sub_event_id, reunion_id, amount_owed, amount_paid, status')
-      .eq('member_id', memberId),
+      .eq('member_id', memberId)
+      .eq('family_id', viewer.family_id),
     service
       .from('payments')
       .select('id, balance_id, amount, method, status, paid_at, note, stripe_payment_method')
-      .eq('member_id', memberId),
-    loadContext(),
+      .eq('member_id', memberId)
+      .eq('family_id', viewer.family_id),
+    loadContext(viewer.family_id),
   ])
 
   const entries = buildMemberHistory({
@@ -131,7 +139,7 @@ export async function getReunionReport(reunionId: string): Promise<ReunionReport
   }
 
   const service = createServiceClient()
-  const context = await loadContext()
+  const context = await loadContext(viewer.family_id)
   const eventIds = context.events.filter((e) => e.reunion_id === reunionId).map((e) => e.id)
   const reunion = context.reunions.find((r) => r.id === reunionId)
   if (!reunion) throw new Error('That reunion no longer exists.')
@@ -152,14 +160,20 @@ export async function getReunionReport(reunionId: string): Promise<ReunionReport
     service
       .from('balances')
       .select('id, member_id, sub_event_id, reunion_id, amount_owed, amount_paid, status')
-      .eq('reunion_id', reunionId),
+      .eq('reunion_id', reunionId)
+      .eq('family_id', viewer.family_id),
     service
       .from('payments')
       .select(
         'id, member_id, balance_id, amount, method, status, paid_at, note, stripe_payment_method'
       )
-      .eq('reunion_id', reunionId),
-    service.from('members').select('id, name, email').order('name'),
+      .eq('reunion_id', reunionId)
+      .eq('family_id', viewer.family_id),
+    service
+      .from('members')
+      .select('id, name, email')
+      .eq('family_id', viewer.family_id)
+      .order('name'),
     eventIds.length > 0
       ? service
           .from('event_deadlines')

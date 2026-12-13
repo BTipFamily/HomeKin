@@ -22,7 +22,7 @@ export type ImportResult = {
   writeErrors: string[]
 }
 
-type Importer = { id: string; role: string; isAdmin: boolean }
+type Importer = { id: string; role: string; isAdmin: boolean; familyId: string }
 
 async function requireImporter(): Promise<Importer> {
   const supabase = await createClient()
@@ -33,14 +33,20 @@ async function requireImporter(): Promise<Importer> {
 
   const { data: member } = await supabase
     .from('members')
-    .select('id, role')
+    .select('id, role, family_id')
     .eq('auth_user_id', user.id)
     .single()
 
   if (!member || !['committee', 'admin'].includes(member.role)) {
     throw new Error('Committee or admin access required')
   }
-  return { id: member.id, role: member.role, isAdmin: member.role === 'admin' }
+  // RLS returns only the caller's row in the active family.
+  return {
+    id: member.id,
+    role: member.role,
+    isAdmin: member.role === 'admin',
+    familyId: member.family_id,
+  }
 }
 
 function chunk<T>(items: T[], size: number): T[][] {
@@ -148,6 +154,7 @@ export async function commitMemberImport(formData: FormData): Promise<ImportResu
   for (const batch of chunk(toCreate, CHUNK_SIZE)) {
     const { error } = await service.from('members').insert(
       batch.map((p) => ({
+        family_id: importer.familyId,
         name: p.name,
         email: p.email,
         phone: p.phone,
@@ -176,7 +183,10 @@ export async function commitMemberImport(formData: FormData): Promise<ImportResu
   }
 
   // ---- 2. Map every referenced email to a member id ----
-  const { data: allMembers, error: mapError } = await service.from('members').select('id, email')
+  const { data: allMembers, error: mapError } = await service
+    .from('members')
+    .select('id, email')
+    .eq('family_id', importer.familyId)
   if (mapError) throw new Error(mapError.message)
 
   const idByEmail = new Map<string, string>()

@@ -6,7 +6,8 @@ import { createClient, createServiceClient } from '@/lib/supabase/server'
 /** Supabase Storage removes in batches; keep each request a sane size. */
 const STORAGE_BATCH_SIZE = 100
 
-async function requireAdmin(): Promise<void> {
+/** Returns the active family id; RLS scopes the member lookup to it. */
+async function requireAdmin(): Promise<string> {
   const supabase = await createClient()
   const {
     data: { user },
@@ -15,11 +16,12 @@ async function requireAdmin(): Promise<void> {
 
   const { data: member } = await supabase
     .from('members')
-    .select('role')
+    .select('role, family_id')
     .eq('auth_user_id', user.id)
     .single()
 
-  if (member?.role !== 'admin') throw new Error('Admin access required')
+  if (!member || member.role !== 'admin') throw new Error('Admin access required')
+  return member.family_id as string
 }
 
 export type ReunionDeletionPreview = {
@@ -37,13 +39,16 @@ export type ReunionDeletionPreview = {
 export async function previewReunionDeletion(
   reunionId: string
 ): Promise<ReunionDeletionPreview> {
-  await requireAdmin()
+  const familyId = await requireAdmin()
   const service = createServiceClient()
 
+  // Every count below hangs off this reunion, so checking its family once
+  // keeps the whole preview inside the caller's family.
   const { data: reunion, error } = await service
     .from('reunions')
     .select('id, name, year')
     .eq('id', reunionId)
+    .eq('family_id', familyId)
     .single()
   if (error || !reunion) throw new Error('That reunion no longer exists.')
 
@@ -138,7 +143,7 @@ export async function deleteReunion(
   reunionId: string,
   confirmName: string
 ): Promise<ReunionDeletionOutcome> {
-  await requireAdmin()
+  const familyId = await requireAdmin()
 
   const supabase = await createClient()
   const service = createServiceClient()
@@ -147,6 +152,7 @@ export async function deleteReunion(
     .from('reunions')
     .select('name')
     .eq('id', reunionId)
+    .eq('family_id', familyId)
     .single()
   if (!reunion) throw new Error('That reunion no longer exists.')
 

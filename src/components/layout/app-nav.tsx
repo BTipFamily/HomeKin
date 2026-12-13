@@ -28,14 +28,18 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import type { Member, Reunion } from '@/types/database'
+import type { MyFamily } from '@/lib/family'
+import { FamilySwitcher } from '@/components/layout/family-switcher'
 
 interface AppNavProps {
   member: Member
   reunions: Reunion[]
+  families: MyFamily[]
+  activeFamily: MyFamily
   currentReunionId?: string
 }
 
-export function AppNav({ member, reunions, currentReunionId }: AppNavProps) {
+export function AppNav({ member, reunions, families, activeFamily, currentReunionId }: AppNavProps) {
   const router = useRouter()
   const pathname = usePathname()
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -69,9 +73,12 @@ export function AppNav({ member, reunions, currentReunionId }: AppNavProps) {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         {/* Logo */}
         <div className="flex items-center gap-6">
-          <Link href="/dashboard" className="flex items-center gap-2">
-            <span className="text-xl font-bold text-primary">HomeKin</span>
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link href="/dashboard" className="flex items-center gap-2">
+              <span className="text-xl font-bold text-primary">HomeKin</span>
+            </Link>
+            <FamilySwitcher families={families} active={activeFamily} />
+          </div>
 
           {/* Desktop nav */}
           <nav className="hidden md:flex items-center gap-1">

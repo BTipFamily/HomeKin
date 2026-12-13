@@ -3,6 +3,7 @@ import { sendEmail } from '@/lib/email'
 import { reminderHtml, reminderSubject } from '@/lib/reminder-email'
 import { planReminders, type DeadlineWithEvent } from '@/lib/reminder-plan'
 import { appOrigin, today } from '@/lib/statements'
+import { withFamilyParam } from '@/lib/family'
 import { createServiceClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
@@ -72,7 +73,7 @@ export async function GET(request: NextRequest) {
     service.from('signups').select('member_id, sub_event_id, headcount').in('sub_event_id', subEventIds),
     service
       .from('sub_events')
-      .select('id, name, reunion_id, reunion:reunion_id(name)')
+      .select('id, name, reunion_id, reunion:reunion_id(name), family:family_id(slug)')
       .in('id', subEventIds),
   ])
 
@@ -92,6 +93,7 @@ export async function GET(request: NextRequest) {
     name: string
     reunion_id: string
     reunion: { name: string } | { name: string }[] | null
+    family: { slug: string } | { slug: string }[] | null
   }
   const eventById = new Map(((events ?? []) as EventRow[]).map((e) => [e.id, e]))
 
@@ -148,7 +150,11 @@ export async function GET(request: NextRequest) {
       shortfall: candidate.shortfall,
       eventOutstanding: candidate.eventOutstanding,
       daysUntilDue: candidate.daysUntilDue,
-      payUrl: `${appOrigin()}/reunion/${event.reunion_id}/signups`,
+      // ?f= so the link opens in this event's family for someone in several.
+      payUrl: withFamilyParam(
+        `${appOrigin()}/reunion/${event.reunion_id}/signups`,
+        (Array.isArray(event.family) ? event.family[0] : event.family)?.slug
+      ),
     }
 
     const result = await sendEmail({

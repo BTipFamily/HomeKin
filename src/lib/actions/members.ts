@@ -170,12 +170,13 @@ async function applyProxyMember(formData: FormData) {
   if (!user) throw new Error('Not authenticated')
 
   // Verify admin role
+  // RLS returns the caller's row in the active family only.
   const { data: currentMember } = await supabase
     .from('members')
-    .select('role')
+    .select('role, family_id')
     .eq('auth_user_id', user.id)
     .single()
-  if (currentMember?.role !== 'admin') throw new Error('Admin access required')
+  if (!currentMember || currentMember.role !== 'admin') throw new Error('Admin access required')
 
   const serviceClient = createServiceClient()
 
@@ -189,6 +190,7 @@ async function applyProxyMember(formData: FormData) {
   const dateOfBirth = readDateOfBirth(formData)
 
   const { error } = await serviceClient.from('members').insert({
+    family_id: currentMember.family_id,
     name,
     email,
     phone: phone || null,
@@ -211,18 +213,20 @@ async function applyMemberRole(memberId: string, role: Role) {
   } = await supabase.auth.getUser()
   if (!user) throw new Error('Not authenticated')
 
+  // RLS returns the caller's row in the active family only.
   const { data: currentMember } = await supabase
     .from('members')
-    .select('role')
+    .select('role, family_id')
     .eq('auth_user_id', user.id)
     .single()
-  if (currentMember?.role !== 'admin') throw new Error('Admin access required')
+  if (!currentMember || currentMember.role !== 'admin') throw new Error('Admin access required')
 
   const serviceClient = createServiceClient()
   const { error } = await serviceClient
     .from('members')
     .update({ role })
     .eq('id', memberId)
+    .eq('family_id', currentMember.family_id)
 
   if (error) throw new Error(error.message)
 

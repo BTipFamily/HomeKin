@@ -3,7 +3,8 @@
 import { revalidatePath } from 'next/cache'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 
-async function requireAdmin(): Promise<{ id: string }> {
+/** RLS scopes the lookup to the caller's row in the active family. */
+async function requireAdmin(): Promise<{ id: string; familyId: string }> {
   const supabase = await createClient()
   const {
     data: { user },
@@ -12,12 +13,33 @@ async function requireAdmin(): Promise<{ id: string }> {
 
   const { data: member } = await supabase
     .from('members')
-    .select('id, role')
+    .select('id, role, family_id')
     .eq('auth_user_id', user.id)
     .single()
 
   if (!member || member.role !== 'admin') throw new Error('Admin access required')
-  return { id: member.id }
+  return { id: member.id, familyId: member.family_id }
+}
+
+/**
+ * How many families other than this one the login still belongs to. A login
+ * can be in several families, so removing someone from one family only revokes
+ * the login when this was their last membership.
+ */
+async function otherMemberships(
+  service: ReturnType<typeof createServiceClient>,
+  authUserId: string,
+  exceptMemberId: string
+): Promise<number> {
+  const { count, error } = await service
+    .from('members')
+    .select('id', { count: 'exact', head: true })
+    .eq('auth_user_id', authUserId)
+    .neq('id', exceptMemberId)
+  // Unknown is treated as "still in use": keeping a login is recoverable,
+  // deleting one that another family relies on is not.
+  if (error) return 1
+  return count ?? 0
 }
 
 export type DeletionPreview = {
@@ -42,8 +64,13 @@ export async function previewMemberDeletion(memberId: string): Promise<DeletionP
     .from('members')
     .select('id, name, email, role, auth_user_id')
     .eq('id', memberId)
+    .eq('family_id', actor.familyId)
     .single()
   if (error || !member) throw new Error('That member no longer exists.')
+
+  const keepsLogin = member.auth_user_id
+    ? (await otherMemberships(service, member.auth_user_id, member.id)) > 0
+    : false
 
   const countFor = async (table: string, column: string): Promise<number> => {
     const { count } = await service
@@ -94,7 +121,11 @@ export async function previewMemberDeletion(memberId: string): Promise<DeletionP
       `${relOut + relIn} family relationship${relOut + relIn === 1 ? '' : 's'} will be removed, so they will disappear from the family tree and may leave relatives disconnected.`
     )
   }
-  if (member.auth_user_id) {
+  if (member.auth_user_id && keepsLogin) {
+    warnings.push(
+      'They belong to another family on HomeKin, so they keep their login and lose access to this family only.'
+    )
+  } else if (member.auth_user_id) {
     warnings.push(
       'Their login will be permanently revoked. They would need a fresh invite code to come back.'
     )
@@ -138,7 +169,7 @@ export async function deleteMember(
   memberId: string,
   confirmName: string
 ): Promise<DeletionOutcome> {
-  await requireAdmin()
+  const actor = await requireAdmin()
 
   const supabase = await createClient()
   const service = createServiceClient()
@@ -147,6 +178,7 @@ export async function deleteMember(
     .from('members')
     .select('name')
     .eq('id', memberId)
+    .eq('family_id', actor.familyId)
     .single()
   if (!member) throw new Error('That member no longer exists.')
 
@@ -173,7 +205,13 @@ export async function deleteMember(
   let loginWarning: string | null = null
   const authUserId = report.auth_user_id
 
-  if (typeof authUserId === 'string' && authUserId) {
+  // The row is gone by now, so any remaining membership is another family's.
+  const stillInAnotherFamily =
+    typeof authUserId === 'string' && authUserId
+      ? (await otherMemberships(service, authUserId, memberId)) > 0
+      : false
+
+  if (typeof authUserId === 'string' && authUserId && !stillInAnotherFamily) {
     const { error: authError } = await service.auth.admin.deleteUser(authUserId)
     if (authError) {
       loginWarning = `The profile was deleted, but their login could not be removed (${authError.message}). They can still sign in, though they will land on an error page with no profile.`

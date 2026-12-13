@@ -1,0 +1,187 @@
+import type { SupabaseClient, User } from '@supabase/supabase-js'
+import { provisionMember } from '@/lib/auth-provision'
+
+type Row = Record<string, unknown>
+
+/**
+ * An in-memory stand-in for the three tables provisionMember touches, enough of
+ * the query builder to run it for real: filters, ordering, limits, single rows,
+ * inserts and updates. Assertions are on the resulting table contents.
+ */
+function fakeDb(tables: Record<string, Row[]>) {
+  let nextId = 1
+
+  const from = (table: string) => {
+    const rows = (tables[table] ??= [])
+    const filters: ((r: Row) => boolean)[] = []
+    let op: 'select' | 'insert' | 'update' = 'select'
+    let values: Row = {}
+    let sort: { col: string; asc: boolean } | null = null
+    let max = Infinity
+
+    const matching = () => {
+      let out = rows.filter((r) => filters.every((f) => f(r)))
+      if (sort) {
+        const { col, asc } = sort
+        out = [...out].sort((a, b) =>
+          String(a[col]) < String(b[col]) ? (asc ? -1 : 1) : asc ? 1 : -1
+        )
+      }
+      return out.slice(0, max)
+    }
+
+    const run = (): Row[] => {
+      if (op === 'insert') {
+        const row = { id: `new-${nextId++}`, created_at: '2026-12-13T00:00:00Z', ...values }
+        rows.push(row)
+        return [row]
+      }
+      if (op === 'update') {
+        for (const r of matching()) Object.assign(r, values)
+        return []
+      }
+      return matching()
+    }
+
+    const chain = {
+      select: () => chain,
+      insert: (v: Row) => ((op = 'insert'), (values = v), chain),
+      update: (v: Row) => ((op = 'update'), (values = v), chain),
+      eq: (col: string, v: unknown) => (filters.push((r) => r[col] === v), chain),
+      neq: (col: string, v: unknown) => (filters.push((r) => r[col] !== v), chain),
+      is: (col: string, v: unknown) => (filters.push((r) => (r[col] ?? null) === v), chain),
+      order: (col: string, o?: { ascending?: boolean }) => (
+        (sort = { col, asc: o?.ascending !== false }), chain
+      ),
+      limit: (n: number) => ((max = n), chain),
+      maybeSingle: () => Promise.resolve({ data: run()[0] ?? null, error: null }),
+      single: () => Promise.resolve({ data: run()[0] ?? null, error: null }),
+      then: (resolve: (r: { data: Row[]; error: null }) => unknown) =>
+        Promise.resolve({ data: run(), error: null }).then(resolve),
+    }
+    return chain
+  }
+
+  return { from } as unknown as SupabaseClient
+}
+
+const user = (overrides: Partial<User> = {}) =>
+  ({ id: 'user-1', email: 'Jane@Example.com', user_metadata: { name: 'Jane' }, ...overrides }) as User
+
+const twoFamilies = () => [{ id: 'fam-a' }, { id: 'fam-b' }]
+
+describe('provisionMember across families', () => {
+  test('an existing login with a valid code for family B gets a new row in B, A untouched', async () => {
+    const members: Row[] = [
+      { id: 'a1', family_id: 'fam-a', auth_user_id: 'user-1', email: 'jane@example.com', created_at: '2026-01-01' },
+    ]
+    const codes: Row[] = [{ code: 'JOINB', family_id: 'fam-b', used_at: null, expires_at: null }]
+    const db = fakeDb({ members, invite_codes: codes, families: twoFamilies() })
+
+    const result = await provisionMember(db, user(), 'joinb')
+
+    expect(result).toMatchObject({ familyId: 'fam-b', joinedByInvite: true })
+    expect(result?.memberId).not.toBe('a1')
+    const inB = members.filter((m) => m.family_id === 'fam-b')
+    expect(inB).toHaveLength(1)
+    expect(inB[0]).toMatchObject({ auth_user_id: 'user-1', email: 'jane@example.com' })
+    expect(members.find((m) => m.id === 'a1')).toMatchObject({ family_id: 'fam-a' })
+    expect(codes[0]).toMatchObject({ used_by: result?.memberId })
+  })
+
+  test('a used code, no membership and several families creates nothing', async () => {
+    const members: Row[] = []
+    const db = fakeDb({
+      members,
+      invite_codes: [{ code: 'OLD', family_id: 'fam-b', used_at: '2026-01-01', expires_at: null }],
+      families: twoFamilies(),
+    })
+
+    expect(await provisionMember(db, user(), 'OLD')).toBeNull()
+    expect(members).toHaveLength(0)
+  })
+
+  test('an expired code is refused the same way', async () => {
+    const members: Row[] = []
+    const db = fakeDb({
+      members,
+      invite_codes: [{ code: 'LATE', family_id: 'fam-b', used_at: null, expires_at: '2000-01-01' }],
+      families: twoFamilies(),
+    })
+
+    expect(await provisionMember(db, user(), 'LATE')).toBeNull()
+    expect(members).toHaveLength(0)
+  })
+
+  test('without a code, a login in A and B gets the active family’s row', async () => {
+    const members: Row[] = [
+      { id: 'a1', family_id: 'fam-a', auth_user_id: 'user-1', created_at: '2026-01-01' },
+      { id: 'b1', family_id: 'fam-b', auth_user_id: 'user-1', created_at: '2026-02-01' },
+    ]
+    const db = fakeDb({ members, invite_codes: [], families: twoFamilies() })
+
+    const result = await provisionMember(db, user(), null, undefined, { activeFamilyId: 'fam-b' })
+
+    expect(result).toEqual({ memberId: 'b1', familyId: 'fam-b', joinedByInvite: false })
+    expect(members).toHaveLength(2)
+  })
+
+  test('never claims a pre-added profile in another family', async () => {
+    const members: Row[] = [
+      {
+        id: 'proxy-b',
+        family_id: 'fam-b',
+        email: 'jane@example.com',
+        created_by_proxy: true,
+        auth_user_id: null,
+        created_at: '2026-01-01',
+      },
+    ]
+    const db = fakeDb({
+      members,
+      invite_codes: [{ code: 'JOINA', family_id: 'fam-a', used_at: null, expires_at: null }],
+      families: twoFamilies(),
+    })
+
+    const result = await provisionMember(db, user(), 'JOINA')
+
+    expect(result?.familyId).toBe('fam-a')
+    expect(result?.memberId).not.toBe('proxy-b')
+    expect(members.find((m) => m.id === 'proxy-b')).toMatchObject({ auth_user_id: null })
+  })
+
+  test('claims the pre-added profile in the family being joined', async () => {
+    const members: Row[] = [
+      {
+        id: 'proxy-a',
+        family_id: 'fam-a',
+        email: 'jane@example.com',
+        created_by_proxy: true,
+        auth_user_id: null,
+        created_at: '2026-01-01',
+      },
+    ]
+    const db = fakeDb({
+      members,
+      invite_codes: [{ code: 'JOINA', family_id: 'fam-a', used_at: null, expires_at: null }],
+      families: twoFamilies(),
+    })
+
+    const result = await provisionMember(db, user(), 'JOINA')
+
+    expect(result).toMatchObject({ memberId: 'proxy-a', familyId: 'fam-a' })
+    expect(members).toHaveLength(1)
+    expect(members[0]).toMatchObject({ auth_user_id: 'user-1', created_by_proxy: false })
+  })
+
+  test('with one family on the platform, a new login joins it without a code', async () => {
+    const members: Row[] = []
+    const db = fakeDb({ members, invite_codes: [], families: [{ id: 'fam-only' }] })
+
+    const result = await provisionMember(db, user(), null)
+
+    expect(result).toMatchObject({ familyId: 'fam-only', joinedByInvite: false })
+    expect(members).toHaveLength(1)
+    expect(members[0]).toMatchObject({ family_id: 'fam-only', role: 'member' })
+  })
+})

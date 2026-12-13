@@ -91,6 +91,11 @@ export async function previewMyAccountDeletion(): Promise<AccountDeletionPreview
   const amountOwed = balances.reduce((sum, b) => sum + Number(b.amount_owed ?? 0), 0)
   const amountPaid = balances.reduce((sum, b) => sum + Number(b.amount_paid ?? 0), 0)
 
+  // Everything above is counted in the active family only. delete_my_account
+  // removes the login's profile in every family, so name the others too.
+  const { data: myFamilies } = await supabase.rpc('my_families')
+  const otherFamilies = Math.max(0, ((myFamilies as unknown[] | null)?.length ?? 1) - 1)
+
   // The last-admin refusal is enforced in the migration, where it cannot be
   // bypassed. It is repeated here only so the button can be disabled with an
   // explanation rather than failing after somebody has typed their own name.
@@ -117,6 +122,7 @@ export async function previewMyAccountDeletion(): Promise<AccountDeletionPreview
       { label: 'Family relationships', count: relationships?.length ?? 0 },
       { label: 'Survey responses', count: surveyResponses },
       { label: 'Invitations', count: invitations },
+      { label: 'Other families you will also leave', count: otherFamilies },
     ].filter((l) => l.count > 0),
     amountOwed,
     amountPaid,

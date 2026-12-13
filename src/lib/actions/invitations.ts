@@ -26,7 +26,7 @@ export async function sendInvitations(
 
   const { data: sender } = await supabase
     .from('members')
-    .select('id, role, name')
+    .select('id, role, name, family_id')
     .eq('auth_user_id', user.id)
     .single()
   if (!sender || !['committee', 'admin'].includes(sender.role)) {
@@ -39,7 +39,10 @@ export async function sendInvitations(
     .from('reunions')
     .select('name')
     .eq('id', reunionId)
+    .eq('family_id', sender.family_id)
     .single()
+  // RLS scoped `sender` to the active family; refuse a reunion from any other.
+  if (!reunion) throw new Error('That reunion no longer exists.')
 
   let subEventName: string | null = null
   if (subEventId) {
@@ -47,8 +50,11 @@ export async function sendInvitations(
       .from('sub_events')
       .select('name')
       .eq('id', subEventId)
+      .eq('family_id', sender.family_id)
       .single()
-    subEventName = evt?.name ?? null
+    // Refuse rather than write another family's event id onto the invitation.
+    if (!evt) throw new Error('That event no longer exists.')
+    subEventName = evt.name ?? null
   }
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
@@ -58,6 +64,7 @@ export async function sendInvitations(
     .from('members')
     .select('id, name, email')
     .in('id', memberIds)
+    .eq('family_id', sender.family_id)
 
   if (!members) throw new Error('Could not fetch members')
 
