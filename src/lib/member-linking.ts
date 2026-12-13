@@ -69,56 +69,72 @@ export async function findClaimableMember(
   return (match as ClaimableMember) ?? null
 }
 
-/**
- * Marks an invite code as redeemed.
- *
- * Runs for every successful signup, not only ones that created a profile:
- * someone who already had a member row used to leave their code redeemable
- * forever. The `used_at is null` guard keeps a second redemption from
- * overwriting the first.
- */
-export async function redeemInviteCode(
-  service: SupabaseClient,
-  inviteCode: string | null | undefined,
-  memberId: string,
-  /** The family the member joined; a code from another family is left alone. */
-  familyId?: string | null
-): Promise<void> {
-  const code = (inviteCode ?? '').trim().toUpperCase()
-  if (!code) return
-
-  let query = service
-    .from('invite_codes')
-    .update({ used_by: memberId, used_at: new Date().toISOString() })
-    .eq('code', code)
-  if (familyId) query = query.eq('family_id', familyId)
-  await query.is('used_at', null)
-}
+/** An invite code this signup holds: claimed, but not yet tied to a member. */
+export type InviteClaim = { code: string; familyId: string; claimedAt: string }
 
 /**
- * The family an invite code admits someone to, or null if the code is missing,
+ * Takes an invite code for this signup, or returns null if the code is missing,
  * unknown, already used or expired.
  *
  * An invite code is the only way into a family other than being added by its
- * admin, so a spent code must not work twice: that would let anyone holding an
- * old link join a family they were never invited to.
+ * admin, so it must admit exactly one person. Reading "unused" and marking it
+ * used later would let two signups racing on the same link both get in, so the
+ * claim is one conditional update: whichever request sets `used_at` first gets
+ * the row back, and the other gets nothing. `used_by` is filled in by
+ * finishInviteClaim once the member exists, or the claim is released.
  */
-export async function inviteCodeFamily(
+export async function claimInviteCode(
   service: SupabaseClient,
   inviteCode: string | null | undefined
-): Promise<string | null> {
+): Promise<InviteClaim | null> {
   const code = (inviteCode ?? '').trim().toUpperCase()
   if (!code) return null
 
-  const { data } = await service
+  const { data: current } = await service
     .from('invite_codes')
     .select('family_id, used_at, expires_at')
     .eq('code', code)
     .maybeSingle()
+  if (!current || current.used_at) return null
+  if (current.expires_at && new Date(current.expires_at as string) < new Date()) return null
 
-  if (!data || data.used_at) return null
-  if (data.expires_at && new Date(data.expires_at as string) < new Date()) return null
-  return (data.family_id as string) ?? null
+  const claimedAt = new Date().toISOString()
+  const { data: claimed } = await service
+    .from('invite_codes')
+    .update({ used_at: claimedAt })
+    .eq('code', code)
+    .is('used_at', null)
+    .select('family_id')
+    .maybeSingle()
+
+  if (!claimed?.family_id) return null
+  return { code, familyId: claimed.family_id as string, claimedAt }
+}
+
+/** Records who used a claimed code. */
+export async function finishInviteClaim(
+  service: SupabaseClient,
+  claim: InviteClaim,
+  memberId: string
+): Promise<void> {
+  await service
+    .from('invite_codes')
+    .update({ used_by: memberId })
+    .eq('code', claim.code)
+    .eq('used_at', claim.claimedAt)
+}
+
+/** Gives a claimed code back when no member came of it, so the link still works. */
+export async function releaseInviteClaim(
+  service: SupabaseClient,
+  claim: InviteClaim
+): Promise<void> {
+  await service
+    .from('invite_codes')
+    .update({ used_at: null })
+    .eq('code', claim.code)
+    .eq('used_at', claim.claimedAt)
+    .is('used_by', null)
 }
 
 /**

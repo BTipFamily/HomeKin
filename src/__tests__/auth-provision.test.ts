@@ -37,8 +37,9 @@ function fakeDb(tables: Record<string, Row[]>) {
         return [row]
       }
       if (op === 'update') {
-        for (const r of matching()) Object.assign(r, values)
-        return []
+        const hit = matching()
+        for (const r of hit) Object.assign(r, values)
+        return hit
       }
       return matching()
     }
@@ -87,6 +88,37 @@ describe('provisionMember across families', () => {
     expect(inB[0]).toMatchObject({ auth_user_id: 'user-1', email: 'jane@example.com' })
     expect(members.find((m) => m.id === 'a1')).toMatchObject({ family_id: 'fam-a' })
     expect(codes[0]).toMatchObject({ used_by: result?.memberId })
+  })
+
+  test('two signups racing on one code: exactly one joins', async () => {
+    const members: Row[] = []
+    const codes: Row[] = [{ code: 'ONCE', family_id: 'fam-b', used_at: null, expires_at: null }]
+    const db = fakeDb({ members, invite_codes: codes, families: twoFamilies() })
+
+    const [first, second] = await Promise.all([
+      provisionMember(db, user({ id: 'user-1', email: 'one@example.com' }), 'ONCE'),
+      provisionMember(db, user({ id: 'user-2', email: 'two@example.com' }), 'ONCE'),
+    ])
+
+    expect([first, second].filter(Boolean)).toHaveLength(1)
+    expect(members).toHaveLength(1)
+    expect(codes[0].used_by).toBe(members[0].id)
+  })
+
+  test('a claimed code is given back when no profile could be made', async () => {
+    const codes: Row[] = [{ code: 'KEEP', family_id: 'fam-b', used_at: null, expires_at: null }]
+    const db = fakeDb({ members: [], invite_codes: codes, families: twoFamilies() })
+    // Inserts into members come back empty, as a failed insert would.
+    const failing = {
+      from: (t: string) => {
+        const chain = (db as unknown as { from: (t: string) => Record<string, unknown> }).from(t)
+        if (t !== 'members') return chain
+        return { ...chain, insert: () => ({ select: () => ({ single: async () => ({ data: null }) }) }) }
+      },
+    } as unknown as SupabaseClient
+
+    expect(await provisionMember(failing, user(), 'KEEP')).toBeNull()
+    expect(codes[0]).toMatchObject({ used_at: null })
   })
 
   test('a used code, no membership and several families creates nothing', async () => {

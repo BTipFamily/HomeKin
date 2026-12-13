@@ -6,10 +6,11 @@
 
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 import {
+  claimInviteCode,
   findClaimableMember,
-  inviteCodeFamily,
+  finishInviteClaim,
   normalizeEmail,
-  redeemInviteCode,
+  releaseInviteClaim,
   soleFamily,
 } from '@/lib/member-linking'
 
@@ -23,6 +24,10 @@ export type Provisioned = {
 /**
  * Links `user` to a member row in the right family, creating one if nothing is
  * waiting for them, and redeems the invite code either way.
+ *
+ * The code is claimed before anything is created (see claimInviteCode), so two
+ * signups racing on one link cannot both join; a claim that produces no member
+ * is released.
  *
  * The family is, in order: the one the invite code belongs to; the one the
  * caller says is active, if the login is already in it; the login's only (or
@@ -49,7 +54,8 @@ export async function provisionMember(
     .order('created_at', { ascending: true })
   const memberships = (membershipRows ?? []) as { id: string; family_id: string }[]
 
-  const invitedTo = await inviteCodeFamily(service, inviteCode)
+  const claim = await claimInviteCode(service, inviteCode)
+  const invitedTo = claim?.familyId ?? null
   const familyId =
     invitedTo ??
     memberships.find((m) => m.family_id === options?.activeFamilyId)?.family_id ??
@@ -94,7 +100,10 @@ export async function provisionMember(
 
   // Redeem the code whether or not a profile was just created: someone who
   // already had a member row used to leave their code redeemable forever.
-  if (memberId) await redeemInviteCode(service, inviteCode, memberId, familyId)
+  if (claim) {
+    if (memberId) await finishInviteClaim(service, claim, memberId)
+    else await releaseInviteClaim(service, claim)
+  }
 
   return memberId ? { memberId, familyId, joinedByInvite: invitedTo === familyId } : null
 }
