@@ -46,26 +46,15 @@ function SignupForm() {
     if (!c.trim()) return
     setInviteStatus('checking')
 
+    // An RPC rather than a table read: invite codes are not readable while
+    // signed out, so one family's codes cannot be listed by anyone.
     const supabase = createClient()
-    const { data, error } = await supabase
-      .from('invite_codes')
-      .select('id, used_at, expires_at')
-      .eq('code', c.trim().toUpperCase())
-      .single()
+    const { data, error } = await supabase.rpc('check_invite_code', { p_code: c })
 
-    if (error || !data) {
-      setInviteStatus('invalid')
-      return
-    }
-    if (data.used_at) {
-      setInviteStatus('used')
-      return
-    }
-    if (data.expires_at && new Date(data.expires_at) < new Date()) {
-      setInviteStatus('expired')
-      return
-    }
-    setInviteStatus('valid')
+    const status = error ? 'invalid' : data
+    setInviteStatus(
+      status === 'valid' || status === 'used' || status === 'expired' ? status : 'invalid'
+    )
   }
 
   function handleSubmit(e: React.FormEvent) {

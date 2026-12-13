@@ -462,6 +462,8 @@ Run them in the Supabase SQL editor (or `supabase db push` if you use the CLI).
 | `034_delete_my_account` | `delete_my_account()` — the same work as `delete_member()`, authorized the other way round. Refuses only the last admin |
 | `035_reports_and_blocks` | `content_reports` and `member_blocks`, with restrictive policies that hide a blocked person in both directions |
 | `036_webhook_events_and_refunds` | `webhook_events` and its claim/complete functions; `payments.stripe_payment_intent_id` and `stripe_refund_id`, so a refund taken at Stripe lands in the ledger once |
+| `037_families` | `families` and `platform_admins`; `family_id` on every table, a restrictive family-wall policy per table, and family-aware `get_my_role`, `get_my_member_id` and `my_families` |
+| `038_family_wall_hardening` | every reference column must stay in one family; invite codes no longer readable while signed out, checked through `check_invite_code` |
 
 If a feature's button appears but fails when clicked, an unapplied migration is
 the first thing to check — the UI does not gate on schema version.
