@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { getSetupFamily } from '@/lib/onboarding'
 import { familyRequiresApproval } from '@/lib/feature-flags'
+import { PartyPopper } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { OnboardingSteps } from '../steps'
 import { FinishButton } from './finish-button'
@@ -15,7 +16,13 @@ export default async function OnboardingFinishPage() {
   return (
     <>
       <OnboardingSteps current="finish" />
-      <Card>
+      <Card className="overflow-hidden">
+        <div className="relative bg-hero px-6 py-8 text-center text-white">
+          <div className="pointer-events-none absolute inset-0 bg-dots opacity-50" aria-hidden />
+          <PartyPopper className="relative mx-auto h-10 w-10" aria-hidden />
+          <p className="relative mt-3 font-serif text-2xl font-bold">{setup.name}</p>
+          <p className="relative mt-1 text-sm text-white/80">Your family has a home.</p>
+        </div>
         <CardHeader>
           <CardTitle>{needsApproval ? 'Almost there' : 'Ready to go'}</CardTitle>
           <CardDescription>

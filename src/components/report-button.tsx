@@ -128,7 +128,7 @@ export function ReportButton({
                   name="detail"
                   rows={3}
                   maxLength={1000}
-                  className="flex w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="flex w-full resize-none rounded-xl border border-input bg-card px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   placeholder="What should the committee look at?"
                 />
               </div>

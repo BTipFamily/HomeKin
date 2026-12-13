@@ -4,11 +4,12 @@ import { createClient } from '@/lib/supabase/server'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { ArrowRight, Pin, Trash2, Calendar, MapPin } from 'lucide-react'
+import { ArrowRight, Pin, Trash2, Calendar, MapPin, Megaphone, PartyPopper } from 'lucide-react'
 import { reunionSections, sectionHref, type ReunionSection } from '@/lib/reunion-nav'
 import { cn } from '@/lib/utils'
 import { summarizeBalances } from '@/lib/balance-summary'
 import { formatDateRange, hubHero } from '@/lib/reunion-hub'
+import { reunionTiming, todayIso } from '@/lib/countdown'
 import {
   REUNION_PHASES,
   nextPhase,
@@ -113,6 +114,8 @@ export default async function ReunionPage({ params }: ReunionPageProps) {
   })
   const next = nextPhase(phase)
   const dates = formatDateRange(reunion.start_date, reunion.end_date)
+  const timing = reunionTiming(reunion, todayIso())
+  const stage = phaseIndex(phase)
 
   // Two groups rather than one grid of thirteen: what the family comes here for,
   // and the tools the committee plans with. Same list, same names, as the
@@ -134,42 +137,73 @@ export default async function ReunionPage({ params }: ReunionPageProps) {
   const planningTiles = tiles.filter((t) => t.group === 'planning')
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
-      {/* Reunion header — when and where come first, because that is the first
-          thing anyone asks about a reunion. */}
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold">{reunion.name}</h1>
-        {(dates || reunion.location_name) && (
-          <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-            {dates && (
-              <span className="flex items-center gap-1.5">
-                <Calendar className="h-3.5 w-3.5" aria-hidden />
-                {dates}
-              </span>
+    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+      {/* Reunion banner — when and where come first, because that is the first
+          thing anyone asks about a reunion; how close it is comes with them. */}
+      <section className="relative mb-6 overflow-hidden rounded-3xl bg-hero p-6 text-white shadow-lift sm:p-8 animate-rise">
+        <div className="pointer-events-none absolute inset-0 bg-dots opacity-50 [mask-image:linear-gradient(to_left,black,transparent_75%)]" aria-hidden />
+        <div className="relative flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="text-3xl font-bold leading-tight sm:text-4xl">{reunion.name}</h1>
+            {(dates || reunion.location_name) && (
+              <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-white/85">
+                {dates && (
+                  <span className="flex items-center gap-1.5">
+                    <Calendar className="h-4 w-4" aria-hidden />
+                    {dates}
+                  </span>
+                )}
+                {reunion.location_name && (
+                  <span className="flex items-center gap-1.5">
+                    <MapPin className="h-4 w-4" aria-hidden />
+                    {reunion.location_name}
+                  </span>
+                )}
+              </p>
             )}
-            {reunion.location_name && (
-              <span className="flex items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5" aria-hidden />
-                {reunion.location_name}
-              </span>
+            {reunion.description && (
+              <p className="mt-3 max-w-2xl text-white/85">{reunion.description}</p>
             )}
-          </p>
-        )}
-        {reunion.description && (
-          <p className="mt-2 text-muted-foreground">{reunion.description}</p>
-        )}
-      </div>
+          </div>
+          {timing.kind === 'upcoming' && (
+            <div className="shrink-0 self-start rounded-2xl bg-black/20 px-5 py-4 text-center ring-1 ring-white/20 backdrop-blur-sm sm:self-auto">
+              <p className="font-serif text-5xl font-bold leading-none tabular-nums">{timing.days}</p>
+              <p className="mt-1.5 text-xs font-semibold uppercase tracking-wider text-white/80">
+                {timing.days === 1 ? 'day to go' : 'days to go'}
+              </p>
+            </div>
+          )}
+          {timing.kind === 'happening' && (
+            <div className="flex shrink-0 items-center gap-2 self-start rounded-2xl bg-black/20 px-5 py-4 ring-1 ring-white/20 sm:self-auto">
+              <PartyPopper className="h-6 w-6" aria-hidden />
+              <span className="font-serif text-xl font-bold">It&apos;s here!</span>
+            </div>
+          )}
+        </div>
+      </section>
 
       {/* Hero: the one thing this person is most likely here to do. */}
-      <Card className="mb-8 border-primary/30 bg-primary/5">
-        <CardContent className="pt-5">
+      <Card className="mb-8 border-primary/20">
+        <CardContent className="p-5 sm:p-6">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">{hero.phaseLabel}</Badge>
+            <Badge className="bg-primary/10 text-primary hover:bg-primary/10">{hero.phaseLabel}</Badge>
             <span className="text-xs text-muted-foreground">
-              Stage {phaseIndex(phase) + 1} of {REUNION_PHASES.length}
+              Stage {stage + 1} of {REUNION_PHASES.length}
             </span>
           </div>
-          <p className="mt-3 text-base font-medium">{hero.summary}</p>
+          {/* Where the reunion is on its way, at a glance. */}
+          <div className="mt-3 flex gap-1.5" aria-hidden>
+            {REUNION_PHASES.map((p, i) => (
+              <span
+                key={p}
+                className={cn(
+                  'h-1.5 flex-1 rounded-full',
+                  i < stage ? 'bg-primary' : i === stage ? 'bg-gradient-to-r from-primary to-gold' : 'bg-primary/12'
+                )}
+              />
+            ))}
+          </div>
+          <p className="mt-4 text-lg font-semibold leading-snug">{hero.summary}</p>
           {(hero.primary || hero.secondary) && (
             <div className="mt-4 flex flex-wrap items-center gap-3">
               {hero.primary && (
@@ -188,7 +222,7 @@ export default async function ReunionPage({ params }: ReunionPageProps) {
             </div>
           )}
           {canManage && next && (
-            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-primary/20 pt-3 text-sm text-muted-foreground">
+            <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border/70 pt-3 text-sm text-muted-foreground">
               <span>Ready for the next stage?</span>
               <ActionButton
                 action={setReunionPhase.bind(null, id, next)}
@@ -216,12 +250,21 @@ export default async function ReunionPage({ params }: ReunionPageProps) {
       />
 
       {/* Post announcement form (committee/admin) */}
+      {/* Closed until wanted: it is one of the rarer things done here, and open it
+          pushed the announcements themselves below the fold. */}
       {canManage && (
-        <Card className="mb-6">
-          <CardContent className="pt-4">
+        <details className="group mb-6 rounded-2xl border border-border/70 bg-card shadow-card">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-5 py-3 font-medium [&::-webkit-details-marker]:hidden">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <Megaphone className="h-4 w-4" aria-hidden />
+            </span>
+            Post an announcement
+            <ArrowRight className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden />
+          </summary>
+          <div className="border-t border-border/70 px-5 pb-5 pt-4">
             <AnnouncementForm reunionId={id} memberCount={memberCount ?? 0} />
-          </CardContent>
-        </Card>
+          </div>
+        </details>
       )}
 
       {/* Announcements feed */}
@@ -229,13 +272,14 @@ export default async function ReunionPage({ params }: ReunionPageProps) {
         <h2 className="flex items-center gap-2 font-semibold text-lg">
           Announcements
           {unreadPosts > 0 && (
-            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-medium text-white">
+            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[10px] font-medium text-white">
               {unreadPosts} new
             </span>
           )}
         </h2>
         {(!announcements || announcements.length === 0) ? (
-          <div className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">
+          <div className="rounded-2xl border border-dashed border-border bg-card/50 p-8 text-center text-muted-foreground">
+            <Megaphone className="mx-auto mb-3 h-8 w-8 text-muted-foreground/50" aria-hidden />
             <p>No announcements yet.</p>
             {canManage && (
               <p className="mt-1 text-sm">Post one above to keep everyone updated.</p>
@@ -243,8 +287,8 @@ export default async function ReunionPage({ params }: ReunionPageProps) {
           </div>
         ) : (
           announcements.map((a) => (
-            <Card key={a.id} className={a.pinned ? 'border-primary/30 bg-primary/5' : ''}>
-              <CardContent className="pt-4">
+            <Card key={a.id} className={a.pinned ? 'border-gold/40 bg-gold-surface/60' : ''}>
+              <CardContent className="p-5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -255,7 +299,7 @@ export default async function ReunionPage({ params }: ReunionPageProps) {
                     </div>
                     <p className="mt-2 text-sm whitespace-pre-wrap leading-relaxed">{a.body}</p>
                     <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
-                      <span>{(a as any).author?.name ?? 'Committee'}</span>
+                      <span>{(a as { author?: { name?: string } | null }).author?.name ?? 'Committee'}</span>
                       <span>·</span>
                       <span>{new Date(a.created_at).toLocaleDateString()}</span>
                     </div>
@@ -305,31 +349,59 @@ function TileGroup({
   if (tiles.length === 0) return null
   return (
     <section className="mb-8">
-      <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+      <h2 className="font-sans text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
         {title}
       </h2>
       {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
-      <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {tiles.map(({ path, label, icon: Icon, badge }) => (
-          <Button
-            key={path}
-            asChild
-            variant="outline"
-            className={cn('h-auto flex-col gap-1.5 py-4', muted && 'bg-muted/40')}
-          >
-            <Link href={hubHref(reunionId, path)} className="relative">
-              <Icon className="h-5 w-5" aria-hidden />
-              <span className="text-sm">{label}</span>
-              {badge ? (
-                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-medium text-white">
-                  <span className="sr-only">Unread: </span>
-                  {badge > 99 ? '99+' : badge}
-                </span>
-              ) : null}
+      {muted ? (
+        // The committee's tools: smaller and quieter, so the family's own
+        // sections above stay the obvious place to start.
+        <div className="mt-3 flex flex-wrap gap-2">
+          {tiles.map(({ path, label, icon: Icon }) => (
+            <Link
+              key={path}
+              href={hubHref(reunionId, path)}
+              className="flex min-h-11 items-center gap-2 rounded-full border border-border/80 bg-card/70 px-4 text-sm font-medium text-foreground/85 transition-colors hover:border-primary/30 hover:bg-card hover:text-foreground"
+            >
+              <Icon className="h-4 w-4 text-muted-foreground" aria-hidden />
+              {label}
             </Link>
-          </Button>
-        ))}
-      </div>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {tiles.map(({ path, label, icon: Icon, badge }, i) => {
+            const tint = TILE_TINTS[i % TILE_TINTS.length]
+            return (
+              <Link
+                key={path}
+                href={hubHref(reunionId, path)}
+                className="relative flex items-center gap-3 rounded-2xl border border-border/70 bg-card p-3.5 shadow-card card-hover sm:p-4"
+              >
+                <span
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                  style={{
+                    backgroundColor: `hsl(var(--tree-tint-${tint}))`,
+                    color: `hsl(var(--tree-tint-${tint}-ink))`,
+                  }}
+                >
+                  <Icon className="h-5 w-5" aria-hidden />
+                </span>
+                <span className="min-w-0 text-sm font-semibold leading-tight">{label}</span>
+                {badge ? (
+                  <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-medium text-white shadow">
+                    <span className="sr-only">Unread: </span>
+                    {badge > 99 ? '99+' : badge}
+                  </span>
+                ) : null}
+              </Link>
+            )
+          })}
+        </div>
+      )}
     </section>
   )
 }
+
+/** Each section tile gets one of the branch tints, so the grid reads at a glance. */
+const TILE_TINTS = ['clay', 'wheat', 'sage', 'teal', 'plum', 'lilac'] as const

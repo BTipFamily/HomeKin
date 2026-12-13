@@ -4,6 +4,7 @@ import { useState, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { safeNextPath } from '@/lib/signup-confirmation'
+import { AuthShell } from '@/components/layout/auth-shell'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -229,16 +230,10 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-muted/30 px-4">
-      <div className="mb-8 text-center">
-        <h1 className="text-3xl font-bold text-primary">HomeKin</h1>
-        <p className="mt-1 text-muted-foreground">Your family reunion, all in one place</p>
-      </div>
-      <div className="w-full max-w-sm">
-        <Suspense fallback={<div className="text-center text-muted-foreground">Loading...</div>}>
-          <LoginForm />
-        </Suspense>
-      </div>
-    </div>
+    <AuthShell>
+      <Suspense fallback={<div className="text-center text-muted-foreground">Loading...</div>}>
+        <LoginForm />
+      </Suspense>
+    </AuthShell>
   )
 }

@@ -139,7 +139,7 @@ export function RelationshipPicker({ memberId }: { memberId: string }) {
               setRelationKind(e.target.value as RelationKind)
               setError(null)
             }}
-            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            className="h-10 w-full rounded-xl border border-input bg-card px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
           >
             <option value="parent">This is my parent</option>
             <option value="child">This is my child</option>
@@ -155,7 +155,7 @@ export function RelationshipPicker({ memberId }: { memberId: string }) {
               id="pc-kind"
               value={kind}
               onChange={(e) => setKind(e.target.value as ParentChildKind)}
-              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+              className="h-10 w-full rounded-xl border border-input bg-card px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
             >
               {PARENT_CHILD_KINDS.map((k) => (
                 <option key={k.value} value={k.value}>
@@ -173,7 +173,7 @@ export function RelationshipPicker({ memberId }: { memberId: string }) {
               id="partner-status"
               value={status}
               onChange={(e) => setStatus(e.target.value as PartnerStatus)}
-              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+              className="h-10 w-full rounded-xl border border-input bg-card px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
             >
               {PARTNER_STATUSES.map((s) => (
                 <option key={s.value} value={s.value}>

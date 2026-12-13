@@ -79,7 +79,7 @@ export default function InviteForm({ reunionId, members, subEvents }: InviteForm
         <select
           value={subEventId}
           onChange={(e) => setSubEventId(e.target.value)}
-          className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+          className="h-9 w-full rounded-xl border border-input bg-card px-3 text-sm"
         >
           <option value="">General reunion invite</option>
           {subEvents.map((e) => (

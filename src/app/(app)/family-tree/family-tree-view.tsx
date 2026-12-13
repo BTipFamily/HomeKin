@@ -220,7 +220,7 @@ export function FamilyTreeView({
           id="center-on"
           value={rootId}
           onChange={(e) => focusOn(e.target.value)}
-          className="h-9 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+          className="h-9 rounded-xl border border-input bg-card px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
         >
           {sortedMembers.map(([id, m]) => (
             <option key={id} value={id}>

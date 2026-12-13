@@ -201,7 +201,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                     min="1"
                     defaultValue={mySignup.headcount}
                     max={event.capacity ?? undefined}
-                    className="flex h-9 w-24 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    className="flex h-9 w-24 rounded-xl border border-input bg-card px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   />
                 </div>
                 <div className="space-y-1">
@@ -210,7 +210,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                     name="guest_names"
                     defaultValue={mySignup.guest_names ?? ''}
                     placeholder="e.g. Sarah, Junior"
-                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    className="flex h-9 w-full rounded-xl border border-input bg-card px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   />
                 </div>
               </ActionForm>
@@ -246,7 +246,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                   min="1"
                   defaultValue="1"
                   max={event.capacity ? event.capacity - totalSignedUp : undefined}
-                  className="flex h-9 w-24 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="flex h-9 w-24 rounded-xl border border-input bg-card px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 />
               </div>
               <div className="space-y-1">
@@ -257,7 +257,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                 <input
                   name="guest_names"
                   placeholder="e.g. Sarah, Junior"
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="flex h-9 w-full rounded-xl border border-input bg-card px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 />
               </div>
               {event.cost_per_person > 0 && (

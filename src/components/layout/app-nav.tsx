@@ -69,27 +69,38 @@ export function AppNav({ member, reunions, families, activeFamily, currentReunio
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + '/')
 
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+    <header className="sticky top-0 z-40 border-b border-border/60 bg-background/85 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         {/* Logo */}
         <div className="flex items-center gap-6">
           <div className="flex items-center gap-2">
-            <Link href="/dashboard" className="flex items-center gap-2">
-              <span className="text-xl font-bold text-primary">HomeKin</span>
+            <Link href="/dashboard" className="flex items-center gap-2" aria-label="HomeKin home">
+              {/* A tiny static SVG: next/image would add nothing here. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/brand/homekin-mark.svg"
+                alt=""
+                width={32}
+                height={32}
+                className="h-8 w-8 rounded-[10px] shadow-[0_4px_12px_-4px_hsl(var(--primary)/0.6)]"
+              />
+              <span className="hidden font-serif text-xl font-bold tracking-tight text-foreground sm:inline lg:hidden xl:inline">
+                HomeKin
+              </span>
             </Link>
             <FamilySwitcher families={families} active={activeFamily} />
           </div>
 
           {/* Desktop nav */}
-          <nav className="hidden md:flex items-center gap-1">
+          <nav className="hidden lg:flex items-center gap-1">
             {navLinks.map(({ href, label, icon: Icon }) => (
               <Link
                 key={href}
                 href={href}
                 className={cn(
-                  'flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                  'flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium transition-colors',
                   isActive(href)
-                    ? 'bg-primary/10 text-primary'
+                    ? 'bg-primary/10 text-primary shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.15)]'
                     : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
                 )}
               >
@@ -102,8 +113,8 @@ export function AppNav({ member, reunions, families, activeFamily, currentReunio
             {reunions.length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="sm" className="gap-1.5">
-                    {currentReunion ? currentReunion.name : 'Select Reunion'}
+                  <Button variant="ghost" size="sm" className="max-w-[16rem] gap-1.5 rounded-full">
+                    <span className="truncate">{currentReunion ? currentReunion.name : 'Reunions'}</span>
                     <ChevronDown className="h-3 w-3 opacity-60" />
                   </Button>
                 </DropdownMenuTrigger>
@@ -139,7 +150,7 @@ export function AppNav({ member, reunions, families, activeFamily, currentReunio
             size="icon"
             asChild
             className={cn(
-              'h-9 w-9',
+              'h-10 w-10 rounded-full',
               pathname.startsWith('/guides') ? 'bg-primary/10 text-primary' : 'text-muted-foreground'
             )}
           >
@@ -152,8 +163,8 @@ export function AppNav({ member, reunions, families, activeFamily, currentReunio
           {/* User menu */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="relative h-9 w-9 rounded-full">
-                <Avatar className="h-9 w-9">
+              <Button variant="ghost" className="relative h-10 w-10 rounded-full p-0">
+                <Avatar className="h-10 w-10 ring-2 ring-background shadow-card">
                   {member.photo_url && <AvatarImage src={member.photo_url} alt={member.name} />}
                   <AvatarFallback>{getInitials(member.name)}</AvatarFallback>
                 </Avatar>
@@ -202,7 +213,7 @@ export function AppNav({ member, reunions, families, activeFamily, currentReunio
           <Button
             variant="ghost"
             size="icon"
-            className="md:hidden"
+            className="rounded-full lg:hidden"
             onClick={() => setMobileOpen(!mobileOpen)}
             aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
             aria-expanded={mobileOpen}
@@ -215,7 +226,7 @@ export function AppNav({ member, reunions, families, activeFamily, currentReunio
 
       {/* Mobile nav */}
       {mobileOpen && (
-        <nav id="mobile-menu" aria-label="Main" className="border-t md:hidden">
+        <nav id="mobile-menu" aria-label="Main" className="border-t border-border/60 lg:hidden">
           <div className="space-y-1 px-4 py-3">
             {navLinks.map(({ href, label, icon: Icon }) => (
               <Link
@@ -223,7 +234,7 @@ export function AppNav({ member, reunions, families, activeFamily, currentReunio
                 href={href}
                 onClick={() => setMobileOpen(false)}
                 className={cn(
-                  'flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium',
+                  'flex min-h-11 items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium',
                   isActive(href)
                     ? 'bg-primary/10 text-primary'
                     : 'text-muted-foreground hover:bg-accent'
@@ -272,7 +283,7 @@ export function AppNav({ member, reunions, families, activeFamily, currentReunio
               href="/guides"
               onClick={() => setMobileOpen(false)}
               className={cn(
-                'flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium',
+                'flex min-h-11 items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium',
                 pathname.startsWith('/guides')
                   ? 'bg-primary/10 text-primary'
                   : 'text-muted-foreground hover:bg-accent'

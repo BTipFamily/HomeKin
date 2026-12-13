@@ -37,7 +37,9 @@
   --card-foreground: 24 47% 12%;
   --popover: 30 65% 99%;
   --popover-foreground: 24 47% 12%;
-  --primary: 22 59% 34%;
+  /* Terracotta: warmer and brighter than the old rust (22 59% 34%), still 5.5:1
+     as text on the cream ground and 6.1:1 under white button text. */
+  --primary: 17 70% 38%;
   --primary-foreground: 30 65% 98%;
   --secondary: 32 40% 90%;
   --secondary-foreground: 24 47% 16%;
@@ -49,11 +51,27 @@
   --destructive-foreground: 30 65% 98%;
   --border: 30 30% 87%;
   --input: 30 30% 87%;
-  --ring: 22 59% 34%;
-  --radius: 0.5rem;
+  --ring: 17 70% 38%;
+  --radius: 0.75rem;
 
   /* The secondary brand accent — the eyebrow above the headline. */
   --sage: 104 22% 34%;
+
+  /* Golden hour: the highlight that makes a moment feel like an occasion —
+     countdowns, celebration, the glow behind a hero. Never body text on cream
+     (too light); --gold-foreground is the text that sits on a gold tint. */
+  --gold: 38 92% 52%;
+  --gold-foreground: 28 80% 22%;
+  --gold-surface: 42 95% 90%;
+
+  /* The hero band: deep brick into terracotta into amber. White text holds
+     on all of it but the last stop, which stays under decoration only. */
+  --hero-from: 12 62% 26%;
+  --hero-via: 18 72% 38%;
+  --hero-to: 34 88% 52%;
+
+  /* Warm shadows: brown, not grey, or cards look dirty on cream. */
+  --shadow-color: 24 45% 22%;
 
   /* Status colours.
      Four roles each, because a status needs to work in two very different
@@ -105,7 +123,7 @@
     --card-foreground: 32 40% 94%;
     --popover: 24 20% 11%;
     --popover-foreground: 32 40% 94%;
-    --primary: 22 72% 58%;
+    --primary: 20 80% 60%;
     --primary-foreground: 24 45% 10%;
     --secondary: 24 14% 18%;
     --secondary-foreground: 32 40% 94%;
@@ -114,6 +132,13 @@
     --accent: 24 14% 18%;
     --accent-foreground: 32 40% 94%;
     --sage: 104 26% 62%;
+    --gold: 40 92% 60%;
+    --gold-foreground: 42 90% 78%;
+    --gold-surface: 34 50% 14%;
+    --hero-from: 14 50% 16%;
+    --hero-via: 18 60% 28%;
+    --hero-to: 30 70% 40%;
+    --shadow-color: 24 50% 2%;
     /* Brightened, and its foreground darkened to match — the same inversion
        --primary already makes above. The old value (0 62.8% 30.6%) was only
        ever a button fill, and `text-destructive` is used in ~49 places where
@@ -122,7 +147,7 @@
     --destructive-foreground: 4 60% 12%;
     --border: 24 14% 21%;
     --input: 24 14% 21%;
-    --ring: 22 72% 58%;
+    --ring: 20 80% 60%;
 
     /* Genuinely dark surfaces with light text, not the light tints reused —
        reusing them is what leaves a glowing white panel on a dark page. */
@@ -173,6 +198,11 @@
   --color-warning-surface: hsl(var(--warning-surface));
   --color-warning-border: hsl(var(--warning-border));
   --color-sage: hsl(var(--sage));
+  --color-gold: hsl(var(--gold));
+  --color-gold-foreground: hsl(var(--gold-foreground));
+  --color-gold-surface: hsl(var(--gold-surface));
+  --shadow-card: 0 1px 2px hsl(var(--shadow-color) / 0.05), 0 6px 20px -10px hsl(var(--shadow-color) / 0.18);
+  --shadow-lift: 0 2px 4px hsl(var(--shadow-color) / 0.06), 0 18px 40px -16px hsl(var(--shadow-color) / 0.32);
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
@@ -183,6 +213,57 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 14px);
+}
+
+/* The hero band: a reunion's banner, the dashboard's "next up", the landing
+   page. A gradient plus two soft light blooms, so it reads as warm light
+   rather than a flat fill. */
+@utility bg-hero {
+  background-color: hsl(var(--hero-via));
+  background-image:
+    radial-gradient(60% 80% at 100% 0%, hsl(var(--hero-to) / 0.85), transparent 70%),
+    radial-gradient(50% 70% at 0% 100%, hsl(var(--hero-from) / 0.9), transparent 70%),
+    linear-gradient(135deg, hsl(var(--hero-from)), hsl(var(--hero-via)) 55%, hsl(var(--hero-to)));
+}
+
+/* Display text in the brand gradient (terracotta into amber). */
+@utility text-gradient {
+  background-image: linear-gradient(100deg, hsl(var(--primary)), hsl(var(--hero-to)));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* A faint grid of dots: texture for hero bands and empty states. */
+@utility bg-dots {
+  background-image: radial-gradient(hsl(0 0% 100% / 0.14) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+/* Cards that respond: a small rise on hover, for things you click. */
+@utility card-hover {
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-lift);
+    border-color: hsl(var(--primary) / 0.25);
+  }
+}
+
+/* Content easing in on arrival. Short, and off entirely for anyone who has
+   asked for less motion. */
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@utility animate-rise {
+  animation: rise-in 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise { animation: none; }
+  .card-hover:hover { transform: none; }
 }
 
 * {
@@ -191,6 +272,11 @@
 
 body {
   background-color: hsl(var(--background));
+  /* A warm glow at the top of every page, so the cream never reads as flat. */
+  background-image:
+    radial-gradient(80% 420px at 15% -80px, hsl(var(--gold) / 0.16), transparent 70%),
+    radial-gradient(70% 380px at 95% -60px, hsl(var(--primary) / 0.10), transparent 70%);
+  background-repeat: no-repeat;
   color: hsl(var(--foreground));
   font-family: var(--font-sans), system-ui, sans-serif;
 }
@@ -199,11 +285,14 @@ body {
    One rule rather than 43 edits — CardTitle renders an <h3> and DialogTitle
    an <h2>, so card and dialog headings are covered here too. Body copy,
    inputs and table cells deliberately keep the sans: a serif at 13px in a
-   dense admin table is harder to read, not warmer. */
-h1,
-h2,
-h3 {
-  font-family: var(--font-serif), Georgia, serif;
+   dense admin table is harder to read, not warmer.
+   In the base layer so a `font-sans` on a small label heading can win. */
+@layer base {
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-serif), Georgia, serif;
+  }
 }
 
 /* Room for the notch and the home indicator.

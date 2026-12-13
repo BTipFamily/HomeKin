@@ -26,9 +26,11 @@ export default async function FamiliesPage() {
 
   return (
     <main className="flex min-h-screen items-center justify-center px-4 py-16">
-      <div className="w-full max-w-md">
+      <div className="w-full max-w-md animate-rise">
         <div className="mb-6 text-center">
-          <Users className="mx-auto mb-3 h-10 w-10 text-primary" />
+          <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+            <Users className="h-7 w-7" />
+          </span>
           <h1 className="text-2xl font-bold">
             {families.length > 0 ? 'Which family?' : "You're not in a family yet"}
           </h1>
@@ -45,9 +47,15 @@ export default async function FamiliesPage() {
               <li key={f.family_id}>
                 <Link
                   href={`/families/select?id=${f.family_id}`}
-                  className="flex items-center justify-between rounded-lg border bg-card p-4 transition-colors hover:bg-accent"
+                  className="flex items-center gap-4 rounded-2xl border border-border/70 bg-card p-4 shadow-card card-hover"
                 >
-                  <span>
+                  <span
+                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-hero font-serif text-xl font-bold text-white"
+                    aria-hidden
+                  >
+                    {f.name.trim().charAt(0).toUpperCase()}
+                  </span>
+                  <span className="min-w-0 flex-1">
                     <span className="block font-medium">{f.name}</span>
                     <span className="block text-sm text-muted-foreground">
                       {f.role === 'admin' ? 'Admin' : f.role === 'committee' ? 'Committee' : 'Member'}

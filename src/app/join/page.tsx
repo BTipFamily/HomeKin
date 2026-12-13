@@ -35,11 +35,13 @@ export default async function JoinPage({
   const families = await getMyFamilies()
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-muted/30 px-4 py-16">
-      <div className="w-full max-w-sm">
+    <main className="flex min-h-screen items-center justify-center px-4 py-16">
+      <div className="w-full max-w-sm animate-rise">
         <Card>
           <CardHeader>
-            <UserPlus className="mb-2 h-8 w-8 text-primary" />
+            <span className="mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+              <UserPlus className="h-6 w-6" />
+            </span>
             <CardTitle>Join a family</CardTitle>
             <CardDescription>
               {families.length > 0
