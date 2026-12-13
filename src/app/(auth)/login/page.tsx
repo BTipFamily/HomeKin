@@ -3,6 +3,7 @@
 import { useState, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { safeNextPath } from '@/lib/signup-confirmation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -13,7 +14,8 @@ import { Mail, CheckCircle2, Eye, EyeOff } from 'lucide-react'
 function LoginForm() {
   const searchParams = useSearchParams()
   const router = useRouter()
-  const next = searchParams.get('next') || '/dashboard'
+  // Only ever a path on this site: it is pushed after sign-in.
+  const next = safeNextPath(searchParams.get('next'))
   const errorParam = searchParams.get('error')
   const profileError = errorParam === 'no_profile'
   // A confirmation link that did not work is the one failure people arrive here

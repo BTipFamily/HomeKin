@@ -6,6 +6,7 @@ import { getMyFamilies } from '@/lib/family-context'
 import { startFamilyEnabled } from '@/lib/feature-flags'
 import type { FamilyStatus } from '@/lib/family'
 import { SignOutButton } from './sign-out-button'
+import { JoinFamilyForm } from '@/app/join/join-family-form'
 
 /**
  * Which family? Shown when a login belongs to several families and has not
@@ -34,7 +35,7 @@ export default async function FamiliesPage() {
           <p className="mt-2 text-muted-foreground">
             {families.length > 0
               ? 'You belong to more than one family on HomeKin. Pick one — you can switch any time from the menu at the top.'
-              : 'To join your family, open the invite link a relative sent you, or ask them for one.'}
+              : 'Open the invite link a relative sent you, or enter its code below.'}
           </p>
         </div>
 
@@ -59,6 +60,13 @@ export default async function FamiliesPage() {
             ))}
           </ul>
         )}
+
+        <div className={`rounded-lg border bg-card p-4 ${families.length > 0 ? 'mt-6' : ''}`}>
+          {families.length > 0 && (
+            <p className="mb-3 text-sm text-muted-foreground">Invited to another family?</p>
+          )}
+          <JoinFamilyForm />
+        </div>
 
         {startFamilyEnabled() && (
           <div className="mt-6 rounded-lg border border-dashed p-4 text-center text-sm">

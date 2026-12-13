@@ -56,7 +56,11 @@ export function buildConfirmUrl({
 /** Only ever redirect within this app — `next` arrives on a public URL. */
 export function safeNextPath(next: string | null | undefined): string {
   const value = next ?? ''
-  if (!value.startsWith('/') || value.startsWith('//')) return '/dashboard'
+  // A backslash or control character can turn `/\evil.com` into `//evil.com`
+  // once a browser parses it.
+  if (!value.startsWith('/') || value.startsWith('//') || /[\\\t\n\r]/.test(value)) {
+    return '/dashboard'
+  }
   return value
 }
 

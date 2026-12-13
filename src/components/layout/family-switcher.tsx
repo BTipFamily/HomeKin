@@ -1,6 +1,7 @@
 'use client'
 
-import { Check, ChevronDown } from 'lucide-react'
+import { Check, ChevronDown, Plus, UserPlus } from 'lucide-react'
+import { startFamilyEnabled } from '@/lib/feature-flags'
 import type { MyFamily } from '@/lib/family'
 import {
   DropdownMenu,
@@ -13,8 +14,8 @@ import {
 import { Button } from '@/components/ui/button'
 
 /**
- * The family on screen, and — for somebody in more than one — the way to
- * another.
+ * The family on screen, the way to another for somebody in more than one,
+ * and the way into one more with an invite code.
  *
  * Plain <a> links to /families/select, not next/link: switching must be a full
  * page load, because the browser Supabase client fixes its family header when
@@ -27,10 +28,6 @@ export function FamilySwitcher({
   families: MyFamily[]
   active: MyFamily
 }) {
-  if (families.length < 2) {
-    return <span className="max-w-[12rem] truncate text-sm font-medium text-muted-foreground">{active.name}</span>
-  }
-
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -40,7 +37,7 @@ export function FamilySwitcher({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        <DropdownMenuLabel>Your families</DropdownMenuLabel>
+        <DropdownMenuLabel>{families.length > 1 ? 'Your families' : 'Your family'}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {families.map((f) => (
           <DropdownMenuItem key={f.family_id} asChild>
@@ -50,6 +47,21 @@ export function FamilySwitcher({
             </a>
           </DropdownMenuItem>
         ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <a href="/join" className="flex items-center gap-2">
+            <UserPlus className="h-4 w-4" />
+            Join another family
+          </a>
+        </DropdownMenuItem>
+        {startFamilyEnabled() && (
+          <DropdownMenuItem asChild>
+            <a href="/onboarding" className="flex items-center gap-2">
+              <Plus className="h-4 w-4" />
+              Start a new family
+            </a>
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

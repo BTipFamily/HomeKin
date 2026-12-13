@@ -417,7 +417,14 @@ function SignupForm() {
 
         <p className="mt-4 text-center text-sm text-muted-foreground">
           Already have an account?{' '}
-          <a href="/login" className="font-medium text-primary hover:underline">
+          <a
+            href={
+              code.trim()
+                ? `/login?next=${encodeURIComponent(`/join?code=${code.trim().toUpperCase()}`)}`
+                : '/login'
+            }
+            className="font-medium text-primary hover:underline"
+          >
             Sign in
           </a>
         </p>

@@ -5,7 +5,7 @@ import { createServiceClient } from '@/lib/supabase/server'
 import { sendEmail } from '@/lib/email'
 import { isEmailConfigured } from '@/lib/email-config'
 import { startFamilyEnabled } from '@/lib/feature-flags'
-import { isFamilyOpen } from '@/lib/member-linking'
+import { inviteCodeStatus, type InviteCodeProblem } from '@/lib/member-linking'
 import {
   appOrigin,
   buildConfirmUrl,
@@ -33,9 +33,6 @@ export type SignupResult =
   | { status: 'delivery_unavailable' }
   | { status: 'invalid_code'; reason: InviteCodeProblem }
   | { status: 'error'; message: string }
-
-/** Why an invite code cannot be used. `not_open`: its family is not active yet. */
-export type InviteCodeProblem = 'invalid' | 'used' | 'expired' | 'not_open'
 
 type SignupInput = {
   name: string
@@ -82,7 +79,7 @@ export async function startSignup(input: SignupInput): Promise<SignupResult> {
 
   const service: SupabaseClient = createServiceClient()
 
-  const codeCheck = await checkInviteCode(service, code)
+  const codeCheck = await inviteCodeStatus(service, code)
   if (codeCheck !== 'valid') return { status: 'invalid_code', reason: codeCheck }
 
   return createAccountAndEmailLink(service, {
@@ -272,22 +269,6 @@ export async function resendConfirmation({
 
 type SupabaseLike = SupabaseClient
 
-async function checkInviteCode(
-  service: SupabaseLike,
-  code: string
-): Promise<'valid' | InviteCodeProblem> {
-  const { data, error } = await service
-    .from('invite_codes')
-    .select('id, used_at, expires_at, family_id')
-    .eq('code', code)
-    .maybeSingle()
-
-  if (error || !data) return 'invalid'
-  if (data.used_at) return 'used'
-  if (data.expires_at && new Date(data.expires_at) < new Date()) return 'expired'
-  if (!(await isFamilyOpen(service, data.family_id as string))) return 'not_open'
-  return 'valid'
-}
 
 type GeneratedLink =
   | {
