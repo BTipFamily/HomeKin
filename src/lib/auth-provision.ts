@@ -8,7 +8,6 @@ import type { SupabaseClient, User } from '@supabase/supabase-js'
 import {
   claimInviteCode,
   findClaimableMember,
-  findOnlyClaimableMember,
   finishInviteClaim,
   normalizeEmail,
   releaseInviteClaim,
@@ -31,12 +30,18 @@ export type Provisioned = {
  *
  * The family is, in order: the one the invite code belongs to; the one the
  * caller says is active, if the login is already in it; the login's only (or
- * first) family; the one family that pre-added a profile for this address.
- * With none of those this returns null without creating anything: a login with
- * no code and no family is either an organizer about to start a family or a
- * relative who needs an invite, and neither should land in someone else's
- * family. (Before families existed this fell back to the platform's only
- * family, which would have dropped every new organizer into the original one.)
+ * first) family. With none of those this returns null without creating
+ * anything: a login with no code and no family is either an organizer about to
+ * start a family or a relative who needs an invite, and neither should land in
+ * someone else's family. (Before families existed this fell back to the
+ * platform's only family, which would have dropped every new organizer into
+ * the original one.)
+ *
+ * A profile pre-added for this address is claimed only through an invite code
+ * of its family, never on the address alone. An address is weak proof (a
+ * project that auto-confirms signups never checks it), and any family's admin
+ * can pre-add any address, so matching on it would let a stranger take over a
+ * profile, or pull someone into a family they never chose.
  *
  * A login can belong to several families, so every lookup here is scoped to the
  * chosen family: the service role bypasses RLS, and an unscoped lookup would
@@ -60,17 +65,10 @@ export async function provisionMember(
 
   const claim = await claimInviteCode(service, inviteCode)
   const invitedTo = claim?.familyId ?? null
-  // Only for an address Supabase has confirmed: the claim rests on the email
-  // alone, so an unverified one must never reach a pre-added profile.
-  const preAdded =
-    !invitedTo && memberships.length === 0 && user.email_confirmed_at
-      ? await findOnlyClaimableMember(service, email)
-      : null
   const familyId =
     invitedTo ??
     memberships.find((m) => m.family_id === options?.activeFamilyId)?.family_id ??
     memberships[0]?.family_id ??
-    preAdded?.familyId ??
     null
 
   if (!familyId) return null
@@ -81,7 +79,7 @@ export async function provisionMember(
     // Claim the directory profile added for this person ahead of time, matching
     // on email without regard to case — Supabase Auth lowercases addresses,
     // profiles added by hand keep whatever case they were given.
-    const proxyMember = preAdded ?? (await findClaimableMember(service, email, familyId))
+    const proxyMember = await findClaimableMember(service, email, familyId)
 
     if (proxyMember) {
       await service

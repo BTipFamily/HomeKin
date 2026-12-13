@@ -232,7 +232,10 @@ describe('provisionMember across families', () => {
     expect(members).toHaveLength(1)
   })
 
-  test('a profile pre-added in one family is claimed without a code', async () => {
+  test('a pre-added profile is never claimed on the address alone', async () => {
+    // Any family's admin can pre-add any address, and a project that
+    // auto-confirms signups never checks one: without a code, matching on the
+    // address would hand over the profile or pull the person into that family.
     const members: Row[] = [
       {
         id: 'proxy-a',
@@ -245,11 +248,9 @@ describe('provisionMember across families', () => {
     ]
     const db = fakeDb({ members, invite_codes: [], families: twoFamilies() })
 
-    const result = await provisionMember(db, user(), null)
-
-    expect(result).toMatchObject({ memberId: 'proxy-a', familyId: 'fam-a', joinedByInvite: false })
+    expect(await provisionMember(db, user(), null)).toBeNull()
     expect(members).toHaveLength(1)
-    expect(members[0]).toMatchObject({ auth_user_id: 'user-1', created_by_proxy: false })
+    expect(members[0].auth_user_id).toBeNull()
   })
 
   test('an unconfirmed address never claims a pre-added profile', async () => {

@@ -146,39 +146,3 @@ export async function isFamilyOpen(service: SupabaseClient, familyId: string): P
   return data?.status === 'active'
 }
 
-/**
- * A profile someone added ahead of time for this address, when exactly one open
- * family has one. Lets a pre-added relative sign in without their invite code:
- * an admin of that family already vouched for the address, and Supabase has
- * verified it.
- *
- * Several families with a profile for the same address is ambiguous, so it
- * returns nothing and the person needs an invite code to say which.
- */
-export async function findOnlyClaimableMember(
-  service: SupabaseClient,
-  email: string
-): Promise<(ClaimableMember & { familyId: string }) | null> {
-  const normalized = normalizeEmail(email)
-  if (!normalized) return null
-
-  // ilike narrows the read in the database (it can only over-match: `_` and
-  // `%` are wildcards there); the exact comparison below decides.
-  const { data } = await service
-    .from('members')
-    .select('id, email, family_id')
-    .eq('created_by_proxy', true)
-    .is('auth_user_id', null)
-    .ilike('email', normalized)
-    .order('created_at', { ascending: true })
-
-  const matches = ((data ?? []) as { id: string; email: string; family_id: string }[]).filter(
-    (m) => normalizeEmail(m.email) === normalized
-  )
-  const families = new Set(matches.map((m) => m.family_id))
-  if (families.size !== 1) return null
-
-  const match = matches[0]
-  if (!(await isFamilyOpen(service, match.family_id))) return null
-  return { id: match.id, email: match.email, familyId: match.family_id }
-}
