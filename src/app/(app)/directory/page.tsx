@@ -2,7 +2,6 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
-import { Badge } from '@/components/ui/badge'
 import { RoleBadge } from '@/components/role-badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -10,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { getInitials } from '@/lib/utils'
 import { canViewField } from '@/lib/visibility'
 import { formatBirthdayShort } from '@/lib/birthday'
+import { buildBranchTintMap, tintFor, type BranchTint } from '@/lib/branch-tint'
 import { Search, Plus, Cake, FileSpreadsheet } from 'lucide-react'
 import type { Member, Role } from '@/types/database'
 
@@ -66,6 +66,9 @@ export default async function DirectoryPage({ searchParams }: DirectoryPageProps
     .order('family_branch')
 
   const uniqueBranches = [...new Set(branches?.map((b) => b.family_branch).filter(Boolean))]
+  // From every branch, not just the filtered page, so a branch keeps the colour
+  // it has in the tree whatever is being searched for.
+  const branchTints = buildBranchTintMap(uniqueBranches)
 
   // The size of the job, shown on the toggle whatever else is filtered.
   let missingPhotoCount: number | null = null
@@ -79,10 +82,13 @@ export default async function DirectoryPage({ searchParams }: DirectoryPageProps
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Family Directory</h1>
-          <p className="text-sm text-muted-foreground">{members?.length ?? 0} members</p>
+          <h1 className="text-3xl font-bold tracking-tight">Family Directory</h1>
+          <p className="mt-1 text-muted-foreground">
+            {members?.length ?? 0} {members?.length === 1 ? 'person' : 'people'}
+            {uniqueBranches.length > 1 && ` across ${uniqueBranches.length} branches`}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {canManage && (
@@ -114,7 +120,7 @@ export default async function DirectoryPage({ searchParams }: DirectoryPageProps
           <select
             name="branch"
             defaultValue={branchFilter}
-            className="h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            className="h-10 rounded-xl border border-input bg-card px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
           >
             <option value="">All branches</option>
             {uniqueBranches.map((b) => (
@@ -125,7 +131,7 @@ export default async function DirectoryPage({ searchParams }: DirectoryPageProps
           </select>
         )}
         {canManage && missingPhotoCount !== null && missingPhotoCount > 0 && (
-          <label className="flex h-10 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 text-sm">
+          <label className="flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-input bg-card px-3 text-sm">
             <input
               type="checkbox"
               name="photo"
@@ -157,6 +163,7 @@ export default async function DirectoryPage({ searchParams }: DirectoryPageProps
             <MemberCard
               key={member.id}
               member={member}
+              tint={tintFor(member.family_branch, branchTints)}
               currentMemberId={currentMember?.id}
               viewerRole={(currentMember?.role as Role) ?? 'member'}
             />
@@ -169,10 +176,12 @@ export default async function DirectoryPage({ searchParams }: DirectoryPageProps
 
 function MemberCard({
   member,
+  tint,
   currentMemberId,
   viewerRole,
 }: {
   member: Member
+  tint: BranchTint
   currentMemberId?: string
   viewerRole: Role
 }) {
@@ -186,15 +195,33 @@ function MemberCard({
       : null
 
   return (
-    <Link href={`/directory/${member.id}`}>
-      <Card className="group cursor-pointer transition-shadow hover:shadow-md">
-        <CardContent className="pt-6">
+    <Link href={`/directory/${member.id}`} className="block rounded-2xl">
+      <Card className="group h-full overflow-hidden card-hover">
+        {/* The branch's colour, as in the tree. */}
+        <div
+          className="h-1.5"
+          style={{ backgroundColor: `hsl(var(--tree-tint-${tint}-ink) / ${tint === 'none' ? 0.15 : 0.55})` }}
+          aria-hidden
+        />
+        <CardContent className="pt-5">
           <div className="flex flex-col items-center text-center">
-            <Avatar className="mb-3 h-16 w-16">
+            <Avatar className="mb-3 h-20 w-20 ring-4 ring-card shadow-card">
               {member.photo_url && (
-                <AvatarImage src={member.photo_url} alt={member.name} />
+                <AvatarImage src={member.photo_url} alt={member.name} className="object-cover" />
               )}
-              <AvatarFallback className="text-lg">{getInitials(member.name)}</AvatarFallback>
+              <AvatarFallback
+                className="text-xl"
+                style={
+                  tint === 'none'
+                    ? undefined
+                    : {
+                        backgroundColor: `hsl(var(--tree-tint-${tint}))`,
+                        color: `hsl(var(--tree-tint-${tint}-ink))`,
+                      }
+                }
+              >
+                {getInitials(member.name)}
+              </AvatarFallback>
             </Avatar>
             <div className="min-w-0 w-full">
               <p className="truncate font-semibold">
@@ -217,10 +244,10 @@ function MemberCard({
               {member.role !== 'member' && (
                 <RoleBadge role={member.role} className="text-xs" />
               )}
+              {/* Quiet on purpose: most of a new family hasn't joined yet, and a
+                  badge on every card reads as an error rather than a fact. */}
               {member.created_by_proxy && (
-                <Badge variant="outline" className="text-xs">
-                  Not joined
-                </Badge>
+                <span className="text-xs text-muted-foreground/80">Hasn&apos;t joined yet</span>
               )}
             </div>
           </div>

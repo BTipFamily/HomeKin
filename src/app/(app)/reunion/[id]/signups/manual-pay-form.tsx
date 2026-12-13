@@ -81,7 +81,7 @@ export default function ManualPayForm({
         <select
           value={method}
           onChange={(e) => setMethod(e.target.value as PaymentMethod)}
-          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+          className="h-8 rounded-xl border border-input bg-card px-2 text-xs"
         >
           {METHODS.map((m) => (
             <option key={m.value} value={m.value}>

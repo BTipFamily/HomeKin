@@ -139,7 +139,7 @@ export default function SurveyBuilder({ reunionId }: SurveyBuilderProps) {
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="e.g. Dietary Preferences & Activities"
-          className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="flex h-9 w-full rounded-xl border border-input bg-card px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         />
       </div>
 
@@ -154,7 +154,7 @@ export default function SurveyBuilder({ reunionId }: SurveyBuilderProps) {
                     value={q.question}
                     onChange={(e) => updateQuestion(qi, { question: e.target.value })}
                     placeholder={`Question ${qi + 1}`}
-                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    className="flex h-9 w-full rounded-xl border border-input bg-card px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   />
                   <select
                     value={q.type}
@@ -164,7 +164,7 @@ export default function SurveyBuilder({ reunionId }: SurveyBuilderProps) {
                         options: e.target.value === 'multiple_choice' ? ['', ''] : undefined,
                       })
                     }
-                    className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                    className="h-8 rounded-xl border border-input bg-card px-2 text-xs"
                   >
                     <option value="free_text">Free text</option>
                     <option value="multiple_choice">Multiple choice</option>
@@ -178,7 +178,7 @@ export default function SurveyBuilder({ reunionId }: SurveyBuilderProps) {
                             value={opt}
                             onChange={(e) => updateOption(qi, oi, e.target.value)}
                             placeholder={`Option ${oi + 1}`}
-                            className="flex h-7 flex-1 rounded-md border border-input bg-background px-2 text-xs shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                            className="flex h-7 flex-1 rounded-xl border border-input bg-card px-2 text-xs shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                           />
                           {(q.options?.length ?? 0) > 2 && (
                             <button
@@ -228,7 +228,7 @@ export default function SurveyBuilder({ reunionId }: SurveyBuilderProps) {
                                 ?.options[0] ?? ''
                             setCondition(qi, { questionIndex: triggerIndex, equals: first })
                           }}
-                          className="h-7 max-w-[12rem] rounded-md border border-input bg-background px-2 text-xs"
+                          className="h-7 max-w-[12rem] rounded-xl border border-input bg-card px-2 text-xs"
                         >
                           <option value="">always ask it</option>
                           {availableTriggers(questions, qi).map((t) => (
@@ -249,7 +249,7 @@ export default function SurveyBuilder({ reunionId }: SurveyBuilderProps) {
                                   equals: e.target.value,
                                 })
                               }
-                              className="h-7 max-w-[12rem] rounded-md border border-input bg-background px-2 text-xs"
+                              className="h-7 max-w-[12rem] rounded-xl border border-input bg-card px-2 text-xs"
                             >
                               {(
                                 availableTriggers(questions, qi).find(

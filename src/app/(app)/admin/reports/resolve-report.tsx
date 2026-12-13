@@ -30,7 +30,7 @@ export function ResolveReport({ reportId }: { reportId: string }) {
         <input
           name="review_note"
           placeholder="Note for the record (optional)"
-          className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="h-9 min-w-0 flex-1 rounded-xl border border-input bg-card px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         />
         <Button type="submit" name="status" value="actioned" size="sm" disabled={pending}>
           {pending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
