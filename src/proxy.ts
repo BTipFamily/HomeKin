@@ -90,6 +90,15 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith('/api/cron') ||
     pathname === '/'
 
+  // An invite code opened signed out: that's a new account, which signup makes.
+  // (Someone with a login can sign in from there and come back here.)
+  if (!user && pathname === '/join') {
+    const url = request.nextUrl.clone()
+    url.pathname = request.nextUrl.searchParams.get('code') ? '/signup' : '/login'
+    if (url.pathname === '/login') url.searchParams.set('next', '/join')
+    return NextResponse.redirect(url)
+  }
+
   if (!user && !isPublicPath) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
@@ -113,6 +122,15 @@ export async function proxy(request: NextRequest) {
     url.search = ''
     return NextResponse.redirect(url)
   }
+  // An invite link opened by someone already signed in: they join with the
+  // login they have, rather than being sent to their current family's dashboard.
+  const inviteCode = request.nextUrl.searchParams.get('code')
+  if (user && pathname === '/signup' && inviteCode) {
+    const url = request.nextUrl.clone()
+    url.pathname = '/join'
+    url.search = `?code=${encodeURIComponent(inviteCode)}`
+    return NextResponse.redirect(url)
+  }
   if (user && !hasError && (pathname === '/' || pathname === '/login' || pathname === '/signup')) {
     const url = request.nextUrl.clone()
     url.pathname = '/dashboard'
@@ -133,14 +151,16 @@ export async function proxy(request: NextRequest) {
   // Otherwise the cookie is trusted as-is. The database checks it on every
   // query, so a stale one shows an empty page at worst, and the app layout
   // catches that and sends the person to choose.
-  // /onboarding is left out like /families: a new organizer has no family yet,
-  // and sending them to choose one would loop.
+  // /onboarding and /join are left out like /families: a new organizer, or a
+  // login joining its first family, has no family yet, and sending them to
+  // choose one would loop (or, for /join, drop the code they came with).
   if (
     user &&
     !isPublicPath &&
     !pathname.startsWith('/api/') &&
     !pathname.startsWith('/families') &&
-    !pathname.startsWith('/onboarding')
+    !pathname.startsWith('/onboarding') &&
+    pathname !== '/join'
   ) {
     const familyParam = request.nextUrl.searchParams.get(FAMILY_PARAM)
     const cookieFamily = request.cookies.get(FAMILY_COOKIE)?.value

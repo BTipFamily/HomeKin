@@ -69,6 +69,65 @@ export async function findClaimableMember(
   return (match as ClaimableMember) ?? null
 }
 
+/** Why an invite code can't be used. */
+export type InviteCodeProblem = 'invalid' | 'used' | 'expired' | 'not_open'
+
+/** The upper-cased, trimmed form codes are stored in. */
+export function normalizeInviteCode(raw: string | null | undefined): string {
+  return (raw ?? '').trim().toUpperCase()
+}
+
+/**
+ * Whether a code could be used right now, without using it. For messages only:
+ * claimInviteCode decides for real, since a code can go between the two calls.
+ */
+export async function inviteCodeStatus(
+  service: SupabaseClient,
+  inviteCode: string
+): Promise<'valid' | InviteCodeProblem> {
+  const code = normalizeInviteCode(inviteCode)
+  if (!code) return 'invalid'
+  const { data, error } = await service
+    .from('invite_codes')
+    .select('used_at, expires_at, family_id')
+    .eq('code', code)
+    .maybeSingle()
+
+  if (error || !data) return 'invalid'
+  if (data.used_at) return 'used'
+  if (data.expires_at && new Date(data.expires_at as string) < new Date()) return 'expired'
+  if (!(await isFamilyOpen(service, data.family_id as string))) return 'not_open'
+  return 'valid'
+}
+
+/**
+ * The family an invite code belongs to, if this login is already a member of
+ * it; otherwise null. Lets an old invite link, or a code for a family someone
+ * is already in, switch to that family instead of spending the code. Says
+ * nothing about codes of other families.
+ */
+export async function familyOfCodeIfMember(
+  service: SupabaseClient,
+  authUserId: string,
+  inviteCode: string | null | undefined
+): Promise<string | null> {
+  const code = normalizeInviteCode(inviteCode)
+  if (!code) return null
+  const { data: invite } = await service
+    .from('invite_codes')
+    .select('family_id')
+    .eq('code', code)
+    .maybeSingle()
+  if (!invite?.family_id) return null
+  const { data: member } = await service
+    .from('members')
+    .select('id')
+    .eq('family_id', invite.family_id)
+    .eq('auth_user_id', authUserId)
+    .maybeSingle()
+  return member ? (invite.family_id as string) : null
+}
+
 /** An invite code this signup holds: claimed, but not yet tied to a member. */
 export type InviteClaim = { code: string; familyId: string; claimedAt: string }
 
@@ -87,7 +146,7 @@ export async function claimInviteCode(
   service: SupabaseClient,
   inviteCode: string | null | undefined
 ): Promise<InviteClaim | null> {
-  const code = (inviteCode ?? '').trim().toUpperCase()
+  const code = normalizeInviteCode(inviteCode)
   if (!code) return null
 
   const { data: current } = await service

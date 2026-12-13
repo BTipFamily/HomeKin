@@ -89,6 +89,7 @@ describe('service-role call sites', () => {
     'app/api/auth/confirm/route.ts': 'provisionMember resolves the family',
     'app/api/auth/provision-member/route.ts': 'provisionMember resolves the family',
     'app/api/rsvp/[token]/route.ts': 'keyed by an unguessable invitation token',
+    'app/join/page.tsx': 'familyOfCodeIfMember: only a family the caller already belongs to',
   }
 
   const root = join(__dirname, '..')

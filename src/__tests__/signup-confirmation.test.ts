@@ -64,9 +64,10 @@ describe('buildConfirmUrl', () => {
 describe('safeNextPath', () => {
   test('keeps in-app paths', () => {
     expect(safeNextPath('/reunion/1/signups')).toBe('/reunion/1/signups')
+    expect(safeNextPath('/join?code=ABCD1234')).toBe('/join?code=ABCD1234')
   })
 
-  test.each(['https://evil.test/phish', '//evil.test', 'evil.test', '', null])(
+  test.each(['https://evil.test/phish', '//evil.test', '/\\evil.test', '/\tevil.test', 'evil.test', '', null])(
     'refuses to redirect off-site: %s',
     (value) => {
       expect(safeNextPath(value)).toBe('/dashboard')
