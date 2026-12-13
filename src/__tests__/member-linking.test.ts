@@ -1,4 +1,4 @@
-import { findClaimableMember, normalizeEmail, redeemInviteCode } from '@/lib/member-linking'
+import { findClaimableMember, normalizeEmail } from '@/lib/member-linking'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 type Row = {
@@ -7,6 +7,7 @@ type Row = {
   created_by_proxy: boolean
   auth_user_id: string | null
   created_at: string
+  family_id?: string
 }
 
 /**
@@ -140,27 +141,20 @@ describe('findClaimableMember', () => {
   })
 })
 
-describe('redeemInviteCode', () => {
-  test('marks the code used and records who used it', async () => {
-    const { client, updates } = fakeClient([])
-    await redeemInviteCode(client, 'abc123', 'member-9')
 
-    expect(updates).toHaveLength(1)
-    const update = updates[0] as { table: string; values: Record<string, unknown>; filters: { col: string; value: unknown }[] }
-    expect(update.table).toBe('invite_codes')
-    expect(update.values.used_by).toBe('member-9')
-    expect(update.values.used_at).toBeTruthy()
-    // Uppercased to match how codes are stored and shown.
-    expect(update.filters).toContainEqual({ col: 'code', value: 'ABC123' })
-    // Guard so a second redemption cannot overwrite the first.
-    expect(update.filters).toContainEqual({ col: 'used_at', value: null })
+describe('findClaimableMember across families', () => {
+  test('only claims a profile in the family being joined', async () => {
+    const { client } = fakeClient([
+      row({ id: 'other-family', family_id: 'fam-b', created_at: '2025-01-01T00:00:00Z' }),
+      row({ id: 'this-family', family_id: 'fam-a' }),
+    ])
+    expect(await findClaimableMember(client, 'jane@example.com', 'fam-a')).toMatchObject({
+      id: 'this-family',
+    })
   })
 
-  test('does nothing without a code', async () => {
-    const { client, updates } = fakeClient([])
-    await redeemInviteCode(client, null, 'member-9')
-    await redeemInviteCode(client, '', 'member-9')
-    await redeemInviteCode(client, '   ', 'member-9')
-    expect(updates).toHaveLength(0)
+  test('finds nothing when the only match is in another family', async () => {
+    const { client } = fakeClient([row({ family_id: 'fam-b' })])
+    expect(await findClaimableMember(client, 'jane@example.com', 'fam-a')).toBeNull()
   })
 })

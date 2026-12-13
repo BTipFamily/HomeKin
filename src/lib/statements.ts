@@ -35,6 +35,18 @@ import {
   type StatementTotals,
 } from '@/lib/statement-email'
 import { createServiceClient } from '@/lib/supabase/server'
+import { withFamilyParam } from '@/lib/family'
+
+/** The family's slug, for the `?f=` that lands an emailed link in the right family. */
+export async function familySlugFor(familyId: string | null | undefined): Promise<string | null> {
+  if (!familyId) return null
+  const { data } = await createServiceClient()
+    .from('families')
+    .select('slug')
+    .eq('id', familyId)
+    .maybeSingle()
+  return (data?.slug as string | undefined) ?? null
+}
 
 /**
  * Today as 'YYYY-MM-DD', in UTC.
@@ -56,12 +68,14 @@ async function loadStatement(memberId: string, reunionId: string) {
   const service = createServiceClient()
 
   const [{ data: member }, { data: reunion }, { data: events }] = await Promise.all([
-    service.from('members').select('id, name, email').eq('id', memberId).maybeSingle(),
-    service.from('reunions').select('id, name, year').eq('id', reunionId).maybeSingle(),
+    service.from('members').select('id, name, email, family_id').eq('id', memberId).maybeSingle(),
+    service.from('reunions').select('id, name, year, family_id').eq('id', reunionId).maybeSingle(),
     service.from('sub_events').select('id, reunion_id, name, date').eq('reunion_id', reunionId),
   ])
 
   if (!member || !reunion) return null
+  // Never build one family's statement for a member of another.
+  if (member.family_id !== reunion.family_id) return null
 
   const eventIds = ((events ?? []) as { id: string }[]).map((e) => e.id)
 
@@ -97,6 +111,7 @@ async function loadStatement(memberId: string, reunionId: string) {
   return {
     member: member as { id: string; name: string; email: string },
     reunion: reunion as HistoryReunion,
+    familySlug: await familySlugFor(reunion.family_id as string),
     events: (events ?? []) as HistoryEvent[],
     signups: (signups ?? []) as HistorySignup[],
     balances: (balances ?? []) as HistoryBalance[],
@@ -143,6 +158,8 @@ export type StatementData = {
   memberName: string
   memberEmail: string
   reunionName: string
+  /** For the `?f=` on emailed links. */
+  familySlug: string | null
   lines: StatementLine[]
   totals: StatementTotals
 }
@@ -191,6 +208,7 @@ export async function buildStatement(
     memberName: loaded.member.name,
     memberEmail: loaded.member.email,
     reunionName: loaded.reunion.name,
+    familySlug: loaded.familySlug,
     lines,
     totals: {
       totalOwed: base.totalOwed,
@@ -221,7 +239,7 @@ export async function sendStatement(memberId: string, reunionId: string): Promis
       reunionName: statement.reunionName,
       lines: statement.lines,
       totals: statement.totals,
-      payUrl: `${appOrigin()}/reunion/${reunionId}/signups`,
+      payUrl: withFamilyParam(`${appOrigin()}/reunion/${reunionId}/signups`, statement.familySlug),
     }),
   })
 
@@ -248,7 +266,7 @@ export async function sendReceipt(paymentId: string): Promise<EmailResult> {
   const { data: payment } = await service
     .from('payments')
     .select(
-      'id, member_id, reunion_id, balance_id, amount, method, status, paid_at, stripe_payment_method'
+      'id, member_id, reunion_id, balance_id, amount, method, status, paid_at, stripe_payment_method, family_id'
     )
     .eq('id', paymentId)
     .maybeSingle()
@@ -313,7 +331,10 @@ export async function sendReceipt(paymentId: string): Promise<EmailResult> {
     // amount_paid is derived by trigger and already includes this payment, so
     // the difference is what genuinely remains.
     remaining: Math.max(Math.round((owed - paid) * 100) / 100, 0),
-    payUrl: `${appOrigin()}/reunion/${payment.reunion_id}/signups`,
+    payUrl: withFamilyParam(
+      `${appOrigin()}/reunion/${payment.reunion_id}/signups`,
+      await familySlugFor(payment.family_id as string)
+    ),
   }
 
   return sendEmail({

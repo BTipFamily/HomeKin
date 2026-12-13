@@ -6,11 +6,19 @@
 #
 #   supabase/tests/run.sh
 #
-# Needs a local postgres (apt install postgresql-16). Nothing here touches your
+# Needs a local postgres: apt install postgresql-16, or on macOS brew install postgresql@16. Nothing here touches your
 # Supabase project.
 set -euo pipefail
 
+# Debian/Ubuntu path by default; on macOS, Homebrew's keg-only postgresql@16.
+if [ -z "${PGBIN:-}" ] && [ ! -x /usr/lib/postgresql/16/bin/initdb ] && command -v brew >/dev/null 2>&1; then
+  PGBIN="$(brew --prefix postgresql@16 2>/dev/null)/bin"
+  # macOS postgres refuses to start ("postmaster became multithreaded") without one.
+  export LC_ALL=${LC_ALL:-en_US.UTF-8}
+fi
 PGBIN=${PGBIN:-/usr/lib/postgresql/16/bin}
+# createdb, dropdb and psql are called bare below.
+export PATH="$PGBIN:$PATH"
 PGDATA=${PGDATA:-/var/tmp/homekin-pgtest}
 PGPORT=${PGPORT:-5488}
 PGSOCK=${PGSOCK:-/var/tmp}
@@ -120,4 +128,8 @@ psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/15_support_n
 
 echo "--- webhook idempotency and refunds"
 psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/16_webhook_events.sql" 2>&1 \
+  | sed 's/^psql.*NOTICE:  /    /'
+
+echo "--- family isolation"
+psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/17_family_isolation.sql" 2>&1 \
   | sed 's/^psql.*NOTICE:  /    /'

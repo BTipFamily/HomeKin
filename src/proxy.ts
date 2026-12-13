@@ -1,5 +1,14 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import {
+  FAMILY_COOKIE,
+  FAMILY_PARAM,
+  familyCookieOptions,
+  findFamilyBySlug,
+  isFamilyId,
+  resolveActiveFamily,
+  type MyFamily,
+} from '@/lib/family'
 
 export async function proxy(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request })
@@ -103,7 +112,60 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
+  // ---- Which family? ----
+  //
+  // Every database query is scoped to the family in the hk_family cookie (see
+  // lib/family.ts). Two moments need deciding here, before any page renders:
+  //
+  //   * an emailed link carrying ?f=<slug> — an invite, reminder or statement
+  //     for one particular family. It switches to that family (if the person
+  //     belongs to it) and the parameter is dropped from the address bar;
+  //   * no family cookie yet. A login with one family gets it silently; one
+  //     with several goes to /families to choose; one with none goes there too.
+  //
+  // Otherwise the cookie is trusted as-is. The database checks it on every
+  // query, so a stale one shows an empty page at worst, and the app layout
+  // catches that and sends the person to choose.
+  if (user && !isPublicPath && !pathname.startsWith('/api/') && !pathname.startsWith('/families')) {
+    const familyParam = request.nextUrl.searchParams.get(FAMILY_PARAM)
+    const cookieFamily = request.cookies.get(FAMILY_COOKIE)?.value
+
+    if (familyParam || !isFamilyId(cookieFamily)) {
+      const { data } = await supabase.rpc('my_families')
+      const families = (data ?? []) as MyFamily[]
+
+      if (familyParam) {
+        const url = request.nextUrl.clone()
+        url.searchParams.delete(FAMILY_PARAM)
+        const response = withSessionCookies(NextResponse.redirect(url), supabaseResponse)
+        const linked = findFamilyBySlug(families, familyParam)
+        if (linked) response.cookies.set(FAMILY_COOKIE, linked.family_id, familyCookieOptions)
+        return response
+      }
+
+      const chosen = resolveActiveFamily(families, cookieFamily)
+      if (!chosen) {
+        const url = request.nextUrl.clone()
+        url.pathname = '/families'
+        url.search = ''
+        return withSessionCookies(NextResponse.redirect(url), supabaseResponse)
+      }
+
+      // Visible to this request's server components as well as stored.
+      request.cookies.set(FAMILY_COOKIE, chosen.family_id)
+      const response = withSessionCookies(NextResponse.next({ request }), supabaseResponse)
+      response.cookies.set(FAMILY_COOKIE, chosen.family_id, familyCookieOptions)
+      return response
+    }
+  }
+
   return supabaseResponse
+}
+
+/** Carries any refreshed Supabase session cookies over to a new response. */
+function withSessionCookies(response: NextResponse, from: NextResponse): NextResponse {
+  from.cookies.getAll().forEach((cookie) => response.cookies.set(cookie))
+  return response
 }
 
 export const config = {

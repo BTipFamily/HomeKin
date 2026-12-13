@@ -23,7 +23,10 @@ function parseAmount(raw: unknown, label: string): number {
   return rounded
 }
 
-async function currentMember(): Promise<{ id: string; role: string }> {
+type Member = { id: string; role: string; family_id: string }
+
+/** The caller's member row in the active family (RLS scopes it). */
+async function currentMember(): Promise<Member> {
   const supabase = await createClient()
   const {
     data: { user },
@@ -32,11 +35,11 @@ async function currentMember(): Promise<{ id: string; role: string }> {
 
   const { data: member } = await supabase
     .from('members')
-    .select('id, role')
+    .select('id, role, family_id')
     .eq('auth_user_id', user.id)
     .single()
   if (!member) throw new Error('Member not found')
-  return member as { id: string; role: string }
+  return member as Member
 }
 
 function revalidateFor(reunionId: string, memberId?: string) {
@@ -87,6 +90,7 @@ async function applyManualPayment(
     .from('balances')
     .select('id, member_id, reunion_id, amount_owed, amount_paid')
     .eq('id', balanceId)
+    .eq('family_id', member.family_id)
     .single()
 
   if (!balance || balance.member_id !== member.id) throw new Error('Balance not found')
@@ -126,6 +130,7 @@ async function applyConfirmPayment(paymentId: string, reunionId: string) {
     .from('payments')
     .select('id, member_id, status')
     .eq('id', paymentId)
+    .eq('family_id', member.family_id)
     .single()
   if (!payment) throw new Error('Payment not found')
   if (payment.status === 'confirmed') return
@@ -134,6 +139,7 @@ async function applyConfirmPayment(paymentId: string, reunionId: string) {
     .from('payments')
     .update({ status: 'confirmed', recorded_by: member.id })
     .eq('id', paymentId)
+    .eq('family_id', member.family_id)
 
   if (error) throw new Error(error.message)
   revalidateFor(reunionId, payment.member_id as string)
@@ -167,6 +173,7 @@ export async function recordPayment(input: {
     .from('balances')
     .select('id, member_id, reunion_id')
     .eq('id', input.balanceId)
+    .eq('family_id', member.family_id)
     .single()
   if (!balance) throw new Error('Balance not found')
 
@@ -212,6 +219,7 @@ async function applyDeletePayment(paymentId: string, reunionId: string) {
     .from('payments')
     .select('id, member_id, method')
     .eq('id', paymentId)
+    .eq('family_id', member.family_id)
     .single()
   if (!payment) throw new Error('Payment not found')
 
@@ -221,7 +229,11 @@ async function applyDeletePayment(paymentId: string, reunionId: string) {
     )
   }
 
-  const { error } = await service.from('payments').delete().eq('id', paymentId)
+  const { error } = await service
+    .from('payments')
+    .delete()
+    .eq('id', paymentId)
+    .eq('family_id', member.family_id)
   if (error) throw new Error(error.message)
   revalidateFor(reunionId, payment.member_id as string)
 }

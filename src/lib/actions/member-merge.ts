@@ -16,29 +16,34 @@ import {
 const CANDIDATE_COLUMNS =
   'id, name, email, phone, address, family_branch, date_of_birth, bio, photo_url, gender, role, social_links, auth_user_id, created_by_proxy, created_at'
 
-async function requireAdmin(): Promise<{ id: string }> {
+async function requireAdmin(): Promise<{ id: string; familyId: string }> {
   const supabase = await createClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) throw new Error('Not authenticated')
 
+  // RLS returns the caller's row in the active family only.
   const { data: member } = await supabase
     .from('members')
-    .select('id, role')
+    .select('id, role, family_id')
     .eq('auth_user_id', user.id)
     .single()
 
   if (!member || member.role !== 'admin') throw new Error('Admin access required')
-  return { id: member.id }
+  return { id: member.id, familyId: member.family_id }
 }
 
-/** Candidate duplicate pairs across the whole directory, best match first. */
+/** Candidate duplicate pairs across the family's directory, best match first. */
 export async function findDuplicateMembers(): Promise<DuplicatePair[]> {
-  await requireAdmin()
+  const { familyId } = await requireAdmin()
 
   const service = createServiceClient()
-  const { data, error } = await service.from('members').select(CANDIDATE_COLUMNS).order('name')
+  const { data, error } = await service
+    .from('members')
+    .select(CANDIDATE_COLUMNS)
+    .eq('family_id', familyId)
+    .order('name')
   if (error) throw new Error(error.message)
 
   return findDuplicatePairs((data ?? []) as MergeCandidate[])
@@ -56,12 +61,13 @@ export type MergePreview = {
   blockers: string[]
 }
 
-async function loadCandidate(id: string): Promise<MergeCandidate> {
+async function loadCandidate(id: string, familyId: string): Promise<MergeCandidate> {
   const service = createServiceClient()
   const { data, error } = await service
     .from('members')
     .select(CANDIDATE_COLUMNS)
     .eq('id', id)
+    .eq('family_id', familyId)
     .single()
   if (error || !data) throw new Error('That member no longer exists.')
   return data as MergeCandidate
@@ -78,10 +84,14 @@ export async function previewMemberMerge(
   keepId: string,
   removeId: string
 ): Promise<MergePreview> {
-  await requireAdmin()
+  const { familyId } = await requireAdmin()
   if (keepId === removeId) throw new Error('Pick two different profiles to merge.')
 
-  const [keep, remove] = await Promise.all([loadCandidate(keepId), loadCandidate(removeId)])
+  // Both must be in the active family; the counts below are keyed on these ids.
+  const [keep, remove] = await Promise.all([
+    loadCandidate(keepId, familyId),
+    loadCandidate(removeId, familyId),
+  ])
   const service = createServiceClient()
 
   const countFor = async (

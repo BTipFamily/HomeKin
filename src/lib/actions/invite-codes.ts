@@ -69,6 +69,7 @@ type IssuedInvite =
  * reasoning spelled out at the top of lib/statements.ts.
  */
 async function issueInvite(input: {
+  familyId: string
   createdBy: string
   inviterName: string
   /** Already normalized and validated. Null means "code only, no email". */
@@ -89,6 +90,7 @@ async function issueInvite(input: {
   for (let attempt = 0; attempt < CODE_ATTEMPTS && !inserted; attempt++) {
     code = generateCode()
     const { error } = await service.from('invite_codes').insert({
+      family_id: input.familyId,
       code,
       reunion_id: input.reunionId ?? null,
       created_by: input.createdBy,
@@ -134,7 +136,7 @@ async function issueInvite(input: {
 }
 
 type AdminCheck =
-  | { ok: true; admin: { id: string; name: string } }
+  | { ok: true; admin: { id: string; name: string; familyId: string } }
   | { ok: false; message: string }
 
 /**
@@ -152,14 +154,15 @@ async function currentAdmin(): Promise<AdminCheck> {
 
   const { data: member } = await supabase
     .from('members')
-    .select('id, name, role')
+    .select('id, name, role, family_id')
     .eq('auth_user_id', user.id)
     .single()
 
+  // RLS returns the caller's row in the active family only.
   if (!member || member.role !== 'admin') {
     return { ok: false, message: 'Admin access required.' }
   }
-  return { ok: true, admin: { id: member.id, name: member.name } }
+  return { ok: true, admin: { id: member.id, name: member.name, familyId: member.family_id } }
 }
 
 /**
@@ -183,6 +186,7 @@ export async function generateInviteCode(
   }
 
   const issued = await issueInvite({
+    familyId: admin.familyId,
     createdBy: admin.id,
     inviterName: admin.name,
     sendTo: sendTo || null,
@@ -253,6 +257,7 @@ export async function sendInviteToMember(memberId: string): Promise<MemberInvite
     .from('members')
     .select('id, name, email, auth_user_id')
     .eq('id', memberId)
+    .eq('family_id', admin.familyId)
     .single()
 
   if (!member) {
@@ -291,6 +296,7 @@ export async function sendInviteToMember(memberId: string): Promise<MemberInvite
   }
 
   const issued = await issueInvite({
+    familyId: admin.familyId,
     createdBy: admin.id,
     inviterName: admin.name,
     sendTo: email,

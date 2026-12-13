@@ -2,6 +2,8 @@ import { NextRequest } from 'next/server'
 import { redirect } from 'next/navigation'
 import { createServiceClient } from '@/lib/supabase/server'
 import { createClient } from '@/lib/supabase/server'
+import { familySlugFor } from '@/lib/statements'
+import { FAMILY_PARAM } from '@/lib/family'
 
 export async function GET(
   request: NextRequest,
@@ -12,7 +14,7 @@ export async function GET(
 
   const { data: invitation } = await serviceClient
     .from('invitations')
-    .select('id, reunion_id, sub_event_id, responded_at')
+    .select('id, reunion_id, sub_event_id, responded_at, family_id')
     .eq('token', token)
     .single()
 
@@ -42,5 +44,8 @@ export async function GET(
     ? `/reunion/${invitation.reunion_id}/events/${invitation.sub_event_id}`
     : `/reunion/${invitation.reunion_id}`
 
-  redirect(dest)
+  // ?f= has the proxy switch to the invitation's family first, so someone in
+  // two families lands on this reunion rather than a not-found page.
+  const slug = await familySlugFor(invitation.family_id)
+  redirect(slug ? `${dest}?${FAMILY_PARAM}=${encodeURIComponent(slug)}` : dest)
 }

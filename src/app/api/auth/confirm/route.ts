@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server'
+import { cookies } from 'next/headers'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { provisionMember } from '@/lib/auth-provision'
 import { isConfirmType, safeNextPath } from '@/lib/signup-confirmation'
+import { FAMILY_COOKIE, familyCookieOptions } from '@/lib/family'
 
 /**
  * Verifies a confirmation link that HomeKin emailed itself.
@@ -41,7 +43,14 @@ export async function GET(request: Request) {
     return destination('/login?error=confirm_link_expired')
   }
 
-  await provisionMember(createServiceClient(), data.user, inviteCode)
+  const cookieStore = await cookies()
+  const provisioned = await provisionMember(createServiceClient(), data.user, inviteCode, undefined, {
+    activeFamilyId: cookieStore.get(FAMILY_COOKIE)?.value,
+  })
+  // Land in a family just joined by invite; otherwise the proxy decides.
+  if (provisioned?.joinedByInvite) {
+    cookieStore.set(FAMILY_COOKIE, provisioned.familyId, familyCookieOptions)
+  }
 
   return destination(next)
 }

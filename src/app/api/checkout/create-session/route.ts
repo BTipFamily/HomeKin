@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
+import { familySlugFor } from '@/lib/statements'
+import { withFamilyParam } from '@/lib/family'
 import { stripe } from '@/lib/stripe'
 
 export async function POST(request: NextRequest) {
@@ -49,6 +51,9 @@ export async function POST(request: NextRequest) {
   }
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
+  // Back from Stripe in the family that owns this balance, even if the person
+  // switched families in another tab meanwhile.
+  const familySlug = await familySlugFor(balance.family_id as string)
   const eventName = (balance as any).sub_event?.name ?? 'General Fund'
   const reunionName = (balance as any).reunion?.name ?? 'Reunion'
 
@@ -77,8 +82,14 @@ export async function POST(request: NextRequest) {
       },
     ],
     customer_email: member.email,
-    success_url: `${appUrl}/reunion/${balance.reunion_id}/signups?payment=success`,
-    cancel_url: `${appUrl}/reunion/${balance.reunion_id}/signups?payment=cancelled`,
+    success_url: withFamilyParam(
+      `${appUrl}/reunion/${balance.reunion_id}/signups?payment=success`,
+      familySlug
+    ),
+    cancel_url: withFamilyParam(
+      `${appUrl}/reunion/${balance.reunion_id}/signups?payment=cancelled`,
+      familySlug
+    ),
     metadata: {
       balance_id: balanceId,
       member_id: member.id,

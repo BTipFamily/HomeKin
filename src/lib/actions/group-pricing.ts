@@ -1,5 +1,7 @@
-'use server'
-
+// Deliberately not 'use server': that would make repriceGroupEvent a network-
+// reachable action taking any event id and running with the service role.
+// Only other server actions (signups, sub-events) call it, after their own
+// role and family checks.
 import { createServiceClient } from '@/lib/supabase/server'
 import { amountOwedFor, type BookingMode, type PriceTier } from '@/lib/event-pricing'
 

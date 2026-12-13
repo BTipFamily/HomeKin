@@ -5,6 +5,7 @@ import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { sendBulkEmail } from '@/lib/email'
 import { actionSuccess, failedWith, type ActionState } from '@/lib/action-state'
 import { escapeHtml } from '@/lib/email-layout'
+import { withFamilyParam } from '@/lib/family'
 
 export type AnnouncementState = {
   status: 'idle' | 'success' | 'warning' | 'error'
@@ -57,9 +58,10 @@ export async function createAnnouncement(
   } = await supabase.auth.getUser()
   if (!user) return { status: 'error', message: 'You are not signed in.' }
 
+  // RLS returns the caller's row in the active family only.
   const { data: member } = await supabase
     .from('members')
-    .select('id, role')
+    .select('id, role, family_id')
     .eq('auth_user_id', user.id)
     .single()
   if (!member || !['committee', 'admin'].includes(member.role)) {
@@ -91,10 +93,13 @@ export async function createAnnouncement(
     return { status: 'success', message: 'Announcement posted. No email was sent.' }
   }
 
+  // Service client so every member's address is readable regardless of their
+  // visibility settings — but only this family's members.
   const service = createServiceClient()
-  const [{ data: recipients }, { data: reunion }] = await Promise.all([
-    service.from('members').select('email'),
-    service.from('reunions').select('name').eq('id', reunionId).single(),
+  const [{ data: recipients }, { data: reunion }, { data: family }] = await Promise.all([
+    service.from('members').select('email').eq('family_id', member.family_id),
+    service.from('reunions').select('name').eq('id', reunionId).eq('family_id', member.family_id).single(),
+    service.from('families').select('slug').eq('id', member.family_id).single(),
   ])
 
   const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000').replace(/\/$/, '')
@@ -105,7 +110,7 @@ export async function createAnnouncement(
       title,
       body,
       reunion?.name ?? 'Family Reunion',
-      `${appUrl}/reunion/${reunionId}`
+      withFamilyParam(`${appUrl}/reunion/${reunionId}`, family?.slug)
     ),
   })
 

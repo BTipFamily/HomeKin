@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
+import { cookies } from 'next/headers'
 import type { User } from '@supabase/supabase-js'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { provisionMember } from '@/lib/auth-provision'
 import { safeNextPath } from '@/lib/signup-confirmation'
 import { importFacebookPhoto } from '@/lib/facebook-photo'
 import { facebookPhotoEnabled } from '@/lib/feature-flags'
+import { FAMILY_COOKIE, familyCookieOptions } from '@/lib/family'
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
@@ -20,7 +22,20 @@ export async function GET(request: Request) {
     const { data: sessionData, error } = await supabase.auth.exchangeCodeForSession(code)
 
     if (!error && sessionData.user) {
-      const memberId = await provisionMember(createServiceClient(), sessionData.user, inviteCode)
+      const cookieStore = await cookies()
+      const provisioned = await provisionMember(
+        createServiceClient(),
+        sessionData.user,
+        inviteCode,
+        undefined,
+        { activeFamilyId: cookieStore.get(FAMILY_COOKIE)?.value }
+      )
+      const memberId = provisioned?.memberId ?? null
+      // Land in a family just joined by invite. Otherwise leave the cookie to
+      // the proxy, which picks the only family or shows the picker.
+      if (provisioned?.joinedByInvite) {
+        cookieStore.set(FAMILY_COOKIE, provisioned.familyId, familyCookieOptions)
+      }
 
       let destination = next
       if (facebookPhoto) {

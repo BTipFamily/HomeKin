@@ -5,7 +5,8 @@ import { createClient, createServiceClient } from '@/lib/supabase/server'
 import type { ChatMessage } from '@/lib/chat'
 import type { RosterMember } from '@/lib/presence'
 
-async function currentMember(): Promise<{ id: string }> {
+/** The caller's member row in the active family (RLS scopes it). */
+async function currentMember(): Promise<{ id: string; family_id: string }> {
   const supabase = await createClient()
   const {
     data: { user },
@@ -14,11 +15,11 @@ async function currentMember(): Promise<{ id: string }> {
 
   const { data: member } = await supabase
     .from('members')
-    .select('id')
+    .select('id, family_id')
     .eq('auth_user_id', user.id)
     .single()
   if (!member) throw new Error('Member not found')
-  return member as { id: string }
+  return member as { id: string; family_id: string }
 }
 
 /**
@@ -85,6 +86,8 @@ export async function markChannelRead(
     await service.from('read_receipts').update({ last_read_at: now }).eq('id', existing.id)
   } else {
     await service.from('read_receipts').insert({
+      // Explicit so the family trigger refuses a reunion from another family.
+      family_id: member.family_id,
       member_id: member.id,
       reunion_id: reunionId,
       channel,
@@ -122,12 +125,13 @@ export async function getUnreadCounts(): Promise<Record<string, UnreadCounts>> {
 
 /** Everyone in the directory, with when they were last seen. */
 export async function getRoster(): Promise<RosterMember[]> {
-  await currentMember()
+  const member = await currentMember()
   const service = createServiceClient()
 
   const { data } = await service
     .from('members')
     .select('id, name, photo_url, last_seen_at')
+    .eq('family_id', member.family_id)
     .order('name')
 
   return (data ?? []) as RosterMember[]
