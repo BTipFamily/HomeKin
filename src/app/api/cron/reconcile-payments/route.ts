@@ -6,6 +6,9 @@ import {
   type StripeCharge,
 } from '@/lib/reconciliation'
 import { createServiceClient } from '@/lib/supabase/server'
+import { fromCents, PAID_STATUSES } from '@/lib/ledger'
+import { fillStripeFee } from '@/lib/payments/stripe-sync'
+import type { PaymentStatus } from '@/types/database'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,6 +33,9 @@ const OVERLAP_DAYS = 3
 /** Enough for any family reunion; a bound rather than an expectation. */
 const MAX_CHARGES = 1000
 
+/** Missing Stripe fees filled in per run: one Stripe read each. */
+const MAX_FEE_FILLS = 50
+
 function daysAgo(days: number): Date {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000)
 }
@@ -47,6 +53,10 @@ function daysAgo(days: number): Date {
  * never repairs: a second thing writing money is the bug the payments ledger
  * exists to prevent, and a job that quietly invents a payment to make the
  * numbers agree is worse than one that says they do not.
+ *
+ * One narrow exception: a card payment recorded without Stripe's fee gets the
+ * fee filled in. That is Stripe's figure about money already taken; it moves no
+ * status, no amount and nobody's balance.
  */
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET
@@ -61,13 +71,16 @@ export async function GET(request: NextRequest) {
   const since = daysAgo(WINDOW_DAYS)
   const service = createServiceClient()
 
+  // Card and bank payments that count as money in. Manual payments have no
+  // counterpart at Stripe, and a checkout still open or a bank debit still
+  // clearing is not money yet.
   const { data: rows, error } = await service
     .from('payments')
-    .select('id, amount, stripe_payment_intent_id')
-    // Manual payments have no counterpart at Stripe to compare against, and a
-    // payment a member has reported but nobody has confirmed is not money yet.
-    .eq('method', 'stripe')
-    .eq('status', 'confirmed')
+    .select(
+      'id, status, amount_cents, stripe_payment_intent_id, stripe_fee_cents, refunds(amount_cents, status)'
+    )
+    .in('method', ['stripe_card', 'stripe_ach'])
+    .in('status', PAID_STATUSES)
     .gte('paid_at', since.toISOString())
 
   if (error) {
@@ -75,13 +88,30 @@ export async function GET(request: NextRequest) {
     return Response.json({ error: 'Failed to load payments' }, { status: 500 })
   }
 
-  const ledger: LedgerEntry[] = (
-    (rows ?? []) as { id: string; amount: number; stripe_payment_intent_id: string | null }[]
-  ).map((row) => ({
-    paymentId: row.id,
-    paymentIntentId: row.stripe_payment_intent_id,
-    amount: Number(row.amount),
-  }))
+  type Row = {
+    id: string
+    status: PaymentStatus
+    amount_cents: number
+    stripe_payment_intent_id: string | null
+    stripe_fee_cents: number | null
+    refunds: { amount_cents: number; status: string }[] | null
+  }
+  // One entry for the payment and one negative entry per refund that went
+  // through, the shape reconcile() nets per intent.
+  const ledger: LedgerEntry[] = ((rows ?? []) as Row[]).flatMap((row) => [
+    {
+      paymentId: row.id,
+      paymentIntentId: row.stripe_payment_intent_id,
+      amount: fromCents(row.amount_cents),
+    },
+    ...(row.refunds ?? [])
+      .filter((r) => r.status === 'succeeded')
+      .map((r) => ({
+        paymentId: row.id,
+        paymentIntentId: row.stripe_payment_intent_id,
+        amount: -fromCents(r.amount_cents),
+      })),
+  ])
 
   const charges: StripeCharge[] = []
   try {
@@ -98,7 +128,8 @@ export async function GET(request: NextRequest) {
         status: charge.status,
         amountCapturedCents: charge.amount_captured,
         amountRefundedCents: charge.amount_refunded,
-        attributed: Boolean(charge.metadata?.balance_id),
+        // payment_id since migration 040; balance_id on charges taken before it.
+        attributed: Boolean(charge.metadata?.payment_id || charge.metadata?.balance_id),
       })
       if (charges.length >= MAX_CHARGES) {
         console.warn(`[Reconcile] Stopped at ${MAX_CHARGES} charges; window may be incomplete.`)
@@ -113,6 +144,15 @@ export async function GET(request: NextRequest) {
 
   const report = reconcile({ ledger, charges })
 
+  // Fees Stripe had not served yet when the payment was synced.
+  let feesFilled = 0
+  const missingFees = ((rows ?? []) as Row[])
+    .filter((row) => row.stripe_fee_cents === null && row.stripe_payment_intent_id)
+    .slice(0, MAX_FEE_FILLS)
+  for (const row of missingFees) {
+    if (await fillStripeFee(row)) feesFilled += 1
+  }
+
   // Loud on purpose. Nobody watches this endpoint's response body, so the log
   // is the alert — one line per divergence, each naming the intent somebody
   // would have to look up in the Stripe dashboard.
@@ -123,6 +163,7 @@ export async function GET(request: NextRequest) {
   return Response.json({
     ranAt: new Date().toISOString(),
     windowDays: WINDOW_DAYS,
+    feesFilled,
     ...report,
   })
 }

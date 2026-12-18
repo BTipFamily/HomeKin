@@ -1,5 +1,7 @@
 'use client'
 
+import { isCommitteeRole } from '@/lib/roles'
+
 import { useState, useEffect } from 'react'
 import { Trash2, X, ChevronLeft, ChevronRight, Heart, MessageCircle, Play } from 'lucide-react'
 import { formatDuration } from '@/lib/media'
@@ -45,7 +47,7 @@ export function PhotoGrid({
 }: PhotoGridProps) {
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null)
 
-  const canDeleteAll = ['committee', 'admin'].includes(currentMemberRole)
+  const canDeleteAll = isCommitteeRole(currentMemberRole)
 
   function prev() {
     setLightboxIdx((i) => (i === null || i === 0 ? photos.length - 1 : i - 1))

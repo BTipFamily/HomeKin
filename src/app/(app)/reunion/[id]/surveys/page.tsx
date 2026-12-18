@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -49,7 +50,7 @@ export default async function SurveysPage({ params }: SurveysPageProps) {
     .eq('member_id', member.id)
 
   const respondedSet = new Set(myResponses?.map((r) => r.survey_id) ?? [])
-  const canManage = ['committee', 'admin'].includes(member.role)
+  const canManage = isCommitteeRole(member.role)
 
   // How many people have answered each one, so the delete confirmation can say
   // what is actually being destroyed. Only for the committee: the select policy

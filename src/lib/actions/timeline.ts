@@ -1,5 +1,7 @@
 'use server'
 
+import { isCommitteeRole } from '@/lib/roles'
+
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { generateTimeline, type TimelineOptions } from '@/lib/timeline-generator'
@@ -40,7 +42,7 @@ export async function addCustomTimelineItem(
 ) {
   const supabase = await createClient()
   const member = await requireMember(supabase)
-  if (!['committee', 'admin'].includes(member.role)) {
+  if (!isCommitteeRole(member.role)) {
     throw new Error('Committee or admin access required')
   }
 
@@ -61,7 +63,7 @@ export async function addCustomTimelineItem(
 export async function deleteTimelineItem(itemId: string, reunionId: string) {
   const supabase = await createClient()
   const member = await requireMember(supabase)
-  if (!['committee', 'admin'].includes(member.role)) {
+  if (!isCommitteeRole(member.role)) {
     throw new Error('Committee or admin access required')
   }
 
@@ -80,7 +82,7 @@ export async function regenerateTimeline(
 ) {
   const supabase = await createClient()
   const member = await requireMember(supabase)
-  if (!['committee', 'admin'].includes(member.role)) {
+  if (!isCommitteeRole(member.role)) {
     throw new Error('Committee or admin access required')
   }
 

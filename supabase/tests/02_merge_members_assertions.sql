@@ -54,10 +54,13 @@ end $$;
 
 do $$
 begin
-  perform assert('both balances now sit on the kept profile',
-    (select count(*) from balances where member_id = '10000000-0000-0000-0000-000000000002') = 2);
-  perform assert('balance amounts untouched',
-    (select sum(amount_owed) from balances where member_id = '10000000-0000-0000-0000-000000000002') = 125);
+  perform assert('both charges now sit on the kept profile',
+    (select count(*) from charges where payer_member_id = '10000000-0000-0000-0000-000000000002') = 2);
+  perform assert('charge amounts untouched',
+    (select sum(amount_cents) from charges where payer_member_id = '10000000-0000-0000-0000-000000000002') = 12500);
+  perform assert('the payment stays on the kept profile and still counts',
+    (select paid_cents from member_reunion_balances
+      where payer_member_id = '10000000-0000-0000-0000-000000000002') = 5000);
 end $$;
 
 do $$

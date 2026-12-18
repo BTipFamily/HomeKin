@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -47,7 +48,7 @@ export default async function AgendaPage({ params }: AgendaPageProps) {
     .single()
   if (!reunion) notFound()
 
-  const isCommittee = ['committee', 'admin'].includes(member.role)
+  const isCommittee = isCommitteeRole(member.role)
 
   const { data: events } = await supabase
     .from('sub_events')

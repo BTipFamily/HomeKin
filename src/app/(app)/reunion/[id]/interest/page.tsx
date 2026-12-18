@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -36,7 +37,7 @@ export default async function InterestPage({ params }: InterestPageProps) {
     .single()
   if (!reunion) notFound()
 
-  const isCommittee = ['committee', 'admin'].includes(member.role)
+  const isCommittee = isCommitteeRole(member.role)
 
   // RLS returns only this member's row for an ordinary member and everything
   // for the committee, so one query serves both and neither can see more than

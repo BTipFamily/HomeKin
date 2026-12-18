@@ -25,8 +25,11 @@ insert into sub_events (id, reunion_id, name, date) values
 
 insert into signups (sub_event_id, member_id, headcount) values
   ('33000000-0000-0000-0000-000000000001', '13000000-0000-0000-0000-000000000002', 2);
-insert into balances (member_id, reunion_id, sub_event_id, amount_owed, amount_paid, status) values
-  ('13000000-0000-0000-0000-000000000002', '23000000-0000-0000-0000-000000000001', '33000000-0000-0000-0000-000000000001', 80, 30, 'partially_paid');
+-- Recorded the real way, so the audit log has rows to outlive the member.
+select create_manual_payment('13000000-0000-0000-0000-000000000001', '13000000-0000-0000-0000-000000000002',
+  '23000000-0000-0000-0000-000000000001',
+  array[test_charge('13000000-0000-0000-0000-000000000002', '23000000-0000-0000-0000-000000000001',
+                    '33000000-0000-0000-0000-000000000001', 8000, 2)], 3000, 'cash');
 insert into relationships (member_id, related_member_id, relationship_type, parent_child_kind) values
   ('13000000-0000-0000-0000-000000000002', '13000000-0000-0000-0000-000000000003', 'parent_child', 'biological');
 insert into surveys (id, reunion_id, title, questions, created_by) values
@@ -107,7 +110,7 @@ begin
   perform assert('report carries the auth user id for revocation',
     r ->> 'auth_user_id' = '00000000-0000-0000-0000-0000000000c3');
   perform assert('report counts the signup', (r ->> 'signups')::int = 1);
-  perform assert('report counts the balance', (r ->> 'balances')::int = 1);
+  perform assert('report counts the charge', (r ->> 'balances')::int = 1);
   perform assert('report surfaces money already paid', (r ->> 'amount_paid')::numeric = 30);
   perform assert('report surfaces money still owed', (r ->> 'amount_owed')::numeric = 80);
   perform assert('report counts relationships in both directions',
@@ -119,8 +122,13 @@ begin
     not exists (select 1 from members where id = '13000000-0000-0000-0000-000000000002'));
   perform assert('signup cascaded away',
     not exists (select 1 from signups where member_id = '13000000-0000-0000-0000-000000000002'));
-  perform assert('balance cascaded away',
-    not exists (select 1 from balances where member_id = '13000000-0000-0000-0000-000000000002'));
+  perform assert('charge cascaded away',
+    not exists (select 1 from charges where payer_member_id = '13000000-0000-0000-0000-000000000002'));
+  perform assert('payment cascaded away',
+    not exists (select 1 from payments where payer_member_id = '13000000-0000-0000-0000-000000000002'));
+  perform assert('the audit log keeps the record of the payment',
+    exists (select 1 from payment_audit_log
+            where action = 'manual_recorded' and amount_cents = 3000));
   perform assert('relationship cascaded away',
     not exists (select 1 from relationships
       where member_id = '13000000-0000-0000-0000-000000000002'

@@ -5,6 +5,7 @@ import { planReminders, type DeadlineWithEvent } from '@/lib/reminder-plan'
 import { appOrigin, today } from '@/lib/statements'
 import { withFamilyParam } from '@/lib/family'
 import { createServiceClient } from '@/lib/supabase/server'
+import { loadBalances } from '@/lib/ledger'
 
 export const dynamic = 'force-dynamic'
 
@@ -65,11 +66,10 @@ export async function GET(request: NextRequest) {
 
   const subEventIds = [...new Set(rows.map((d) => d.sub_event_id))]
 
-  const [{ data: balances }, { data: signups }, { data: events }] = await Promise.all([
-    service
-      .from('balances')
-      .select('member_id, sub_event_id, amount_owed, amount_paid')
-      .in('sub_event_id', subEventIds),
+  const [balances, { data: signups }, { data: events }] = await Promise.all([
+    // Every family's: the cron runs for all of them, and each deadline only
+    // ever looks at its own event's charges.
+    loadBalances(service, { subEventIds }),
     service.from('signups').select('member_id, sub_event_id, headcount').in('sub_event_id', subEventIds),
     service
       .from('sub_events')
@@ -80,7 +80,7 @@ export async function GET(request: NextRequest) {
   const candidates = planReminders({
     today: asOf,
     deadlines: rows,
-    balances: (balances ?? []) as Parameters<typeof planReminders>[0]['balances'],
+    balances,
     signups: (signups ?? []) as Parameters<typeof planReminders>[0]['signups'],
   })
 

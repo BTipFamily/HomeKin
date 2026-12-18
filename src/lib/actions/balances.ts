@@ -3,25 +3,23 @@
 import { revalidatePath } from 'next/cache'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { sendReceipt } from '@/lib/statements'
-import type { PaymentMethod } from '@/types/database'
+import { isMoneyRole } from '@/lib/roles'
+import { toCents } from '@/lib/ledger'
+import type { ManualPaymentMethod } from '@/types/database'
 import { actionSuccess, failedWith, type ActionState } from '@/lib/action-state'
 
-const MANUAL_METHODS: PaymentMethod[] = ['zelle', 'cashapp', 'check', 'other']
+const MANUAL_METHODS: ManualPaymentMethod[] = ['zelle', 'cashapp', 'check', 'cash', 'other']
 
 /**
- * Nothing in here writes balances.amount_paid or balances.status — both are
- * derived from the payments table by trigger. Recording a payment means
- * inserting a row; correcting one means editing or deleting that row.
+ * Manual payments: a member reporting money sent outside Stripe, and a
+ * treasurer confirming or rejecting it.
+ *
+ * Nothing here writes a money table. Each action calls one database function
+ * from migration 040 with the service client, which checks who is acting,
+ * refuses overpayment, keeps the allocations balanced and writes the audit
+ * log. The caller's member id is looked up here from their session, never
+ * taken from the client.
  */
-
-function parseAmount(raw: unknown, label: string): number {
-  const amount = Number(raw)
-  if (!Number.isFinite(amount)) throw new Error(`${label} must be a number.`)
-  // Money in a numeric(10,2) column, so refuse anything that would silently round.
-  const rounded = Math.round(amount * 100) / 100
-  if (rounded === 0) throw new Error(`${label} cannot be zero.`)
-  return rounded
-}
 
 type Member = { id: string; role: string; family_id: string }
 
@@ -51,225 +49,113 @@ function revalidateFor(reunionId: string, memberId?: string) {
 
 /**
  * Acknowledges a payment by email, without letting a mail failure undo it.
- *
- * Money moving is the part that must not be lost. `sendReceipt` dedupes on its
- * own, so calling this twice for one payment sends one email.
+ * `sendReceipt` dedupes on its own, so calling this twice sends one email.
  */
 async function emailReceipt(paymentId: string) {
   try {
     await sendReceipt(paymentId)
   } catch (e) {
-    console.error('[Balances] Failed to send receipt:', e instanceof Error ? e.message : e)
+    console.error('[Payments] Failed to send receipt:', e instanceof Error ? e.message : e)
   }
 }
 
-/**
- * A member telling the committee they have paid outside Stripe.
- *
- * Records a pending payment for a real amount rather than flipping the balance
- * to 'pending_confirmation' with no figure attached, so a part payment can be
- * reported honestly.
- */
+/** A payment row in the caller's family, or an error. */
+async function paymentInFamily(paymentId: string, familyId: string) {
+  const { data: payment } = await createServiceClient()
+    .from('payments')
+    .select('id, payer_member_id, reunion_id, status')
+    .eq('id', paymentId)
+    .eq('family_id', familyId)
+    .maybeSingle()
+  if (!payment) throw new Error('Payment not found')
+  return payment as { id: string; payer_member_id: string; reunion_id: string; status: string }
+}
+
 async function applyManualPayment(
-  balanceId: string,
-  method: PaymentMethod,
+  chargeIds: string[],
+  method: ManualPaymentMethod,
   amount: number,
   reunionId: string,
-  note?: string
+  note?: string,
+  reference?: string
 ) {
   const member = await currentMember()
+  if (!MANUAL_METHODS.includes(method)) throw new Error('Pick how the payment was made.')
+  if (chargeIds.length === 0) throw new Error('Nothing to pay for.')
+  const cents = toCents(amount)
+  if (cents <= 0) throw new Error('Report the amount you paid.')
 
-  if (!MANUAL_METHODS.includes(method)) {
-    throw new Error('Pick how the payment was made.')
-  }
-  const value = parseAmount(amount, 'The amount')
-  if (value < 0) throw new Error('Report the amount you paid, not a refund.')
-
-  const service = createServiceClient()
-  const { data: balance } = await service
-    .from('balances')
-    .select('id, member_id, reunion_id, amount_owed, amount_paid')
-    .eq('id', balanceId)
-    .eq('family_id', member.family_id)
-    .single()
-
-  if (!balance || balance.member_id !== member.id) throw new Error('Balance not found')
-
-  const outstanding = Number(balance.amount_owed) - Number(balance.amount_paid)
-  if (outstanding <= 0) throw new Error('This balance is already settled.')
-  if (value > outstanding) {
-    throw new Error(
-      `That is more than the $${outstanding.toFixed(2)} outstanding. Ask the committee to record an overpayment.`
-    )
-  }
-
-  const { error } = await service.from('payments').insert({
-    balance_id: balanceId,
-    member_id: member.id,
-    reunion_id: balance.reunion_id,
-    amount: value,
-    method,
-    status: 'pending',
-    note: note?.trim() || null,
-    recorded_by: member.id,
+  // The database checks the charges are this member's, still active and not
+  // already covered, and refuses an amount larger than what is payable.
+  const { error } = await createServiceClient().rpc('create_manual_payment', {
+    p_actor: member.id,
+    p_payer: member.id,
+    p_reunion: reunionId,
+    p_charge_ids: chargeIds,
+    p_amount_cents: cents,
+    p_method: method,
+    p_reference: reference?.trim() || null,
+    p_note: note?.trim() || null,
   })
-
   if (error) throw new Error(error.message)
   revalidateFor(reunionId, member.id)
 }
 
-/** Committee agreeing that a reported payment really arrived. */
 async function applyConfirmPayment(paymentId: string, reunionId: string) {
   const member = await currentMember()
-  if (!['committee', 'admin'].includes(member.role)) {
-    throw new Error('Committee access required')
-  }
+  if (!isMoneyRole(member.role)) throw new Error('Only a treasurer or admin can confirm payments.')
+  const payment = await paymentInFamily(paymentId, member.family_id)
 
-  const service = createServiceClient()
-  const { data: payment } = await service
-    .from('payments')
-    .select('id, member_id, status')
-    .eq('id', paymentId)
-    .eq('family_id', member.family_id)
-    .single()
-  if (!payment) throw new Error('Payment not found')
-  if (payment.status === 'confirmed') return
-
-  const { error } = await service
-    .from('payments')
-    .update({ status: 'confirmed', recorded_by: member.id })
-    .eq('id', paymentId)
-    .eq('family_id', member.family_id)
-
+  const { data: changed, error } = await createServiceClient().rpc('confirm_manual_payment', {
+    p_actor: member.id,
+    p_payment: paymentId,
+  })
   if (error) throw new Error(error.message)
-  revalidateFor(reunionId, payment.member_id as string)
+  revalidateFor(reunionId, payment.payer_member_id)
 
-  // Now that the money is agreed, tell the member. This is the acknowledgement
-  // worth sending — not the one when they reported it themselves.
-  await emailReceipt(paymentId)
+  // The acknowledgement worth sending: the money is agreed, not merely reported.
+  if (changed) await emailReceipt(paymentId)
 }
 
-/**
- * Committee recording a payment directly — cash handed over at an event, a
- * cheque in the post, or a correcting refund (a negative amount).
- */
-export async function recordPayment(input: {
-  balanceId: string
-  amount: number
-  method: PaymentMethod
-  paidAt?: string
-  note?: string
-  reunionId: string
-}) {
+async function applyRejectPayment(paymentId: string, reunionId: string, reason: string) {
   const member = await currentMember()
-  if (!['committee', 'admin'].includes(member.role)) {
-    throw new Error('Committee access required')
-  }
+  if (!isMoneyRole(member.role)) throw new Error('Only a treasurer or admin can reject payments.')
+  const payment = await paymentInFamily(paymentId, member.family_id)
 
-  const value = parseAmount(input.amount, 'The amount')
-
-  const service = createServiceClient()
-  const { data: balance } = await service
-    .from('balances')
-    .select('id, member_id, reunion_id')
-    .eq('id', input.balanceId)
-    .eq('family_id', member.family_id)
-    .single()
-  if (!balance) throw new Error('Balance not found')
-
-  const { data: inserted, error } = await service
-    .from('payments')
-    .insert({
-      balance_id: balance.id,
-      member_id: balance.member_id,
-      reunion_id: balance.reunion_id,
-      amount: value,
-      method: input.method,
-      status: 'confirmed',
-      paid_at: input.paidAt ? new Date(input.paidAt).toISOString() : new Date().toISOString(),
-      note: input.note?.trim() || null,
-      recorded_by: member.id,
-    })
-    .select('id')
-    .single()
-
+  const { error } = await createServiceClient().rpc('reject_manual_payment', {
+    p_actor: member.id,
+    p_payment: paymentId,
+    p_reason: reason,
+  })
   if (error) throw new Error(error.message)
-  revalidateFor(input.reunionId, balance.member_id as string)
-
-  // A negative amount is a refund being recorded, which `sendReceipt` declines
-  // to acknowledge rather than thanking somebody for money going the other way.
-  if (inserted) await emailReceipt(inserted.id as string)
-}
-
-/**
- * Removes a payment recorded in error.
- *
- * Stripe payments are left alone: the money genuinely moved, and deleting the
- * record would put the app out of step with Stripe. Refund those in Stripe and
- * record the refund here as a negative amount instead.
- */
-async function applyDeletePayment(paymentId: string, reunionId: string) {
-  const member = await currentMember()
-  if (!['committee', 'admin'].includes(member.role)) {
-    throw new Error('Committee access required')
-  }
-
-  const service = createServiceClient()
-  const { data: payment } = await service
-    .from('payments')
-    .select('id, member_id, method')
-    .eq('id', paymentId)
-    .eq('family_id', member.family_id)
-    .single()
-  if (!payment) throw new Error('Payment not found')
-
-  if (payment.method === 'stripe') {
-    throw new Error(
-      'Stripe payments cannot be deleted, because the money really moved. Refund it in Stripe, then record the refund here as a negative amount.'
-    )
-  }
-
-  const { error } = await service
-    .from('payments')
-    .delete()
-    .eq('id', paymentId)
-    .eq('family_id', member.family_id)
-  if (error) throw new Error(error.message)
-  revalidateFor(reunionId, payment.member_id as string)
+  revalidateFor(reunionId, payment.payer_member_id)
 }
 
 // ---------------------------------------------------------------------------
-// The exported actions.
-//
-// These are called imperatively from client components rather than posted to
-// from a form, which is why they keep their argument lists. What changes is the
-// return: a rejected Server Action promise is redacted in production exactly
-// like a thrown form action, so manual-pay-form.tsx and payment-row.tsx were
-// catching an error whose message React had already removed. The messages here
-// are about somebody's money, and are the ones most worth reading.
+// The exported actions return their outcome as a value: React strips the
+// message off a rejected Server Action in production, and these messages are
+// about somebody's money.
 // ---------------------------------------------------------------------------
 
-/** A member saying they have paid by Zelle, cheque or similar. */
+/** A member saying they have paid by Zelle, check, cash or similar. */
 export async function reportManualPayment(
-  balanceId: string,
-  method: PaymentMethod,
+  chargeIds: string[],
+  method: ManualPaymentMethod,
   amount: number,
   reunionId: string,
-  note?: string
+  note?: string,
+  reference?: string
 ): Promise<ActionState> {
   try {
-    await applyManualPayment(balanceId, method, amount, reunionId, note)
+    await applyManualPayment(chargeIds, method, amount, reunionId, note, reference)
   } catch (e) {
     return failedWith(e, 'That payment could not be recorded.')
   }
-  return actionSuccess('Reported — the committee will confirm it.')
+  return actionSuccess('Reported — the treasurer will confirm it.')
 }
 
-/** The committee vouching that money arrived. Emails the member a receipt. */
-export async function confirmPayment(
-  paymentId: string,
-  reunionId: string
-): Promise<ActionState> {
+/** A treasurer vouching that reported money arrived. Emails the member a receipt. */
+export async function confirmPayment(paymentId: string, reunionId: string): Promise<ActionState> {
   try {
     await applyConfirmPayment(paymentId, reunionId)
   } catch (e) {
@@ -278,15 +164,19 @@ export async function confirmPayment(
   return actionSuccess('Confirmed, and a receipt has been emailed.')
 }
 
-/** Removing a reported payment that never turned up. */
-export async function deletePayment(
+/**
+ * A treasurer saying reported money never arrived. The payment is kept, marked
+ * rejected with the reason, and the amount goes back on the member's balance.
+ */
+export async function rejectPayment(
   paymentId: string,
-  reunionId: string
+  reunionId: string,
+  reason = 'Never arrived'
 ): Promise<ActionState> {
   try {
-    await applyDeletePayment(paymentId, reunionId)
+    await applyRejectPayment(paymentId, reunionId, reason)
   } catch (e) {
-    return failedWith(e, 'That payment could not be removed.')
+    return failedWith(e, 'That payment could not be rejected.')
   }
-  return actionSuccess('Removed, and the amount is back on their balance.')
+  return actionSuccess('Rejected, and the amount is back on their balance.')
 }

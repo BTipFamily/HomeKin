@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -18,7 +19,7 @@ export default async function DirectoryImportPage() {
     .eq('auth_user_id', user.id)
     .single()
 
-  if (!member || !['committee', 'admin'].includes(member.role)) redirect('/directory')
+  if (!member || !isCommitteeRole(member.role)) redirect('/directory')
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">

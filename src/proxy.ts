@@ -41,7 +41,7 @@ export async function proxy(request: NextRequest) {
 
   const { pathname } = request.nextUrl
 
-  // Public paths that don't require auth. /api/webhooks is called
+  // Public paths that don't require auth. /api/webhooks/stripe is called
   // server-to-server by Stripe (authenticated via signature verification,
   // never a session cookie), /api/rsvp is opened by invitees who may
   // not have an account yet (authenticated by the unguessable token in
@@ -85,7 +85,7 @@ export async function proxy(request: NextRequest) {
     pathname === '/sw.js' ||
     pathname === '/manifest.webmanifest' ||
     pathname.startsWith('/api/auth') ||
-    pathname.startsWith('/api/webhooks') ||
+    pathname === '/api/webhooks/stripe' ||
     pathname.startsWith('/api/rsvp') ||
     pathname.startsWith('/api/cron') ||
     pathname === '/'

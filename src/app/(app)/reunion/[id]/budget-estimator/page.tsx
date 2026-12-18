@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -62,7 +63,7 @@ export default async function BudgetEstimatorPage({ params }: BudgetEstimatorPag
         categories: buildDefaultCategories(hostCity, 'average'),
       }
 
-  const canManage = ['committee', 'admin'].includes(member.role)
+  const canManage = isCommitteeRole(member.role)
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">

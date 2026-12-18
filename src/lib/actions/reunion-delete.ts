@@ -2,6 +2,8 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
+import { loadBalances, sumBalances } from '@/lib/ledger'
+import { keptCardPaymentCount, reunionBlocker } from '@/lib/payments/kept-records'
 
 /** Supabase Storage removes in batches; keep each request a sane size. */
 const STORAGE_BATCH_SIZE = 100
@@ -33,6 +35,8 @@ export type ReunionDeletionPreview = {
   amountOwed: number
   amountPaid: number
   warnings: string[]
+  /** Reasons the reunion cannot be deleted at all; the button stays disabled. */
+  blockers: string[]
 }
 
 /** Read-only description of what deleting this reunion would destroy. */
@@ -76,19 +80,19 @@ export async function previewReunionDeletion(
       countFor('reunion_timeline_items', 'reunion_id'),
     ])
 
-  const { data: balanceRows } = await service
-    .from('balances')
-    .select('amount_owed, amount_paid')
-    .eq('reunion_id', reunionId)
+  // Every charge, void ones included: a cancelled signup with money on it
+  // is still money the delete would erase.
+  const balances = await loadBalances(service, { familyId, reunionId, hideEmptyVoids: false })
+  const { owed: amountOwed, paid: amountPaid } = sumBalances(balances)
 
-  const balances = (balanceRows ?? []) as { amount_owed: number; amount_paid: number }[]
-  const amountOwed = balances.reduce((sum, b) => sum + Number(b.amount_owed ?? 0), 0)
-  const amountPaid = balances.reduce((sum, b) => sum + Number(b.amount_paid ?? 0), 0)
+  // The reunion was checked against the caller's family above.
+  const blocker = reunionBlocker(await keptCardPaymentCount(service, { reunionId }))
+  const blockers = blocker ? [blocker] : []
 
   const losses = [
     { label: 'Events', count: subEvents },
     { label: 'Event signups', count: signupCount ?? 0 },
-    { label: 'Balance records', count: balances.length },
+    { label: 'Charges', count: balances.length },
     { label: 'Announcements', count: announcements },
     { label: 'Invitations', count: invitations },
     { label: 'Surveys', count: surveys },
@@ -99,9 +103,9 @@ export async function previewReunionDeletion(
 
   const warnings: string[] = []
 
-  if (amountPaid > 0) {
+  if (amountPaid > 0 && blockers.length === 0) {
     warnings.push(
-      `$${amountPaid.toFixed(2)} is recorded as paid across ${balances.length} balance${balances.length === 1 ? '' : 's'}. Deleting the reunion destroys those payment records — reconcile against Stripe first if you need the history.`
+      `$${amountPaid.toFixed(2)} is recorded as paid across ${balances.length} charge${balances.length === 1 ? '' : 's'}. Deleting the reunion destroys those payment records (the audit log keeps a trail) — reconcile against Stripe first if you need the history.`
     )
   }
   if (photos > 0) {
@@ -118,6 +122,7 @@ export async function previewReunionDeletion(
     amountOwed,
     amountPaid,
     warnings,
+    blockers,
   }
 }
 
@@ -168,7 +173,7 @@ export async function deleteReunion(
   const losses = [
     { label: 'Events', count: Number(report.sub_events ?? 0) },
     { label: 'Event signups', count: Number(report.signups ?? 0) },
-    { label: 'Balance records', count: Number(report.balances ?? 0) },
+    { label: 'Charges', count: Number(report.balances ?? 0) },
     { label: 'Announcements', count: Number(report.announcements ?? 0) },
     { label: 'Invitations', count: Number(report.invitations ?? 0) },
     { label: 'Surveys', count: Number(report.surveys ?? 0) },

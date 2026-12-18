@@ -4,7 +4,7 @@
 --
 -- The invariants: a member belongs to at most one household; merging two
 -- profiles that both belong to households must not abort; and money is
--- untouched by any of it — balances and payments stay keyed to the member who
+-- untouched by any of it — charges and payments stay keyed to the member who
 -- owes and pays, which is the whole reason households were added as a layer.
 
 create or replace function assert(label text, ok boolean) returns void language plpgsql as $$
@@ -112,18 +112,13 @@ end $$;
 do $$
 declare
   v_report jsonb;
-  v_balance uuid;
+  v_charge uuid;
 begin
   -- Give the profile being merged away real money, so this also proves the
   -- household layer did not disturb the ledger.
-  insert into balances (id, member_id, reunion_id, sub_event_id, amount_owed)
-  values ('5b000000-0000-0000-0000-000000000001', '1b000000-0000-0000-0000-000000000002',
-          '2b000000-0000-0000-0000-000000000001', '3b000000-0000-0000-0000-000000000001', 50)
-  returning id into v_balance;
-
-  insert into payments (balance_id, member_id, reunion_id, amount, method, status)
-  values (v_balance, '1b000000-0000-0000-0000-000000000002',
-          '2b000000-0000-0000-0000-000000000001', 50, 'zelle', 'confirmed');
+  v_charge := test_charge('1b000000-0000-0000-0000-000000000002', '2b000000-0000-0000-0000-000000000001',
+                          '3b000000-0000-0000-0000-000000000001', 5000);
+  perform test_pay(v_charge, 5000);
 
   set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000003a3';
   v_report := merge_members(
@@ -151,9 +146,10 @@ begin
 
   -- The point of the layer.
   perform assert('the payment survived the merge',
-    (select count(*) from payments where balance_id = v_balance) = 1);
-  perform assert('and the balance is still settled',
-    (select status from balances where id = v_balance) = 'paid');
+    (select count(*) from payment_allocations where charge_id = v_charge) = 1);
+  perform assert('and the charge is still settled',
+    (select payable_cents = 0 and paid_cents = 5000 and payer_member_id = '1b000000-0000-0000-0000-000000000001'
+     from charge_balances where charge_id = v_charge));
 end $$;
 
 \echo ''

@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -30,7 +31,7 @@ export default async function PlanningPage({ params }: PlanningPageProps) {
   if (!member) redirect('/login')
 
   // The whole page is the committee's working view of what the family said.
-  if (!['committee', 'admin'].includes(member.role)) redirect(`/reunion/${id}/interest`)
+  if (!isCommitteeRole(member.role)) redirect(`/reunion/${id}/interest`)
 
   const { data: reunion } = await supabase
     .from('reunions')

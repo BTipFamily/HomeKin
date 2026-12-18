@@ -126,6 +126,16 @@ describe('reconcile', () => {
 
   // One intent, a declined attempt and then a successful one. Only the money
   // that was actually taken counts.
+  it('says nothing about a fully refunded charge whose payment was deleted', () => {
+    // Migration 042 lets a fully refunded payment go with its member.
+    const report = reconcile({
+      ledger: [],
+      charges: [charge({ amountRefundedCents: 10000 })],
+    })
+
+    expect(report.divergences).toEqual([])
+  })
+
   it('sums the succeeded charges on an intent that was retried', () => {
     const report = reconcile({
       ledger: [entry()],

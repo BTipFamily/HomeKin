@@ -7,6 +7,8 @@ import { startFamilyEnabled } from '@/lib/feature-flags'
 import type { FamilyStatus } from '@/lib/family'
 import { SignOutButton } from './sign-out-button'
 import { JoinFamilyForm } from '@/app/join/join-family-form'
+import { ROLE_LABELS } from '@/lib/roles'
+import type { Role } from '@/types/database'
 
 /**
  * Which family? Shown when a login belongs to several families and has not
@@ -58,7 +60,7 @@ export default async function FamiliesPage() {
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium">{f.name}</span>
                     <span className="block text-sm text-muted-foreground">
-                      {f.role === 'admin' ? 'Admin' : f.role === 'committee' ? 'Committee' : 'Member'}
+                      {ROLE_LABELS[f.role as Role] ?? 'Member'}
                       {statusNote(f.status, f.role)}
                     </span>
                   </span>

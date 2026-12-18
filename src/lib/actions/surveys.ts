@@ -1,5 +1,7 @@
 'use server'
 
+import { isCommitteeRole } from '@/lib/roles'
+
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
@@ -37,7 +39,7 @@ export async function createSurvey(
     .select('id, role')
     .eq('auth_user_id', user.id)
     .single()
-  if (!member || !['committee', 'admin'].includes(member.role)) {
+  if (!member || !isCommitteeRole(member.role)) {
     return { status: 'blocked', message: 'Committee or admin access is needed to build a survey.' }
   }
 
@@ -182,7 +184,7 @@ async function applyDeleteSurvey(surveyId: string, reunionId: string) {
     .select('role')
     .eq('auth_user_id', user.id)
     .single()
-  if (!member || !['committee', 'admin'].includes(member.role)) {
+  if (!member || !isCommitteeRole(member.role)) {
     throw new Error('Committee or admin access is needed to remove a survey.')
   }
 

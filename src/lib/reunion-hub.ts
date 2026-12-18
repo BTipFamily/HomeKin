@@ -42,7 +42,7 @@ export type HubContext = {
 }
 
 function payLink(outstanding: number): HubLink {
-  return { path: 'signups', label: `Pay ${formatCurrency(outstanding)} still due` }
+  return { path: 'payments', label: `Pay ${formatCurrency(outstanding)} still due` }
 }
 
 function interestLink(answered: boolean): HubLink {
@@ -109,7 +109,7 @@ export function hubHero(ctx: HubContext): HubHero {
   // to register, but because it is this person's own bill. Skipped when the
   // primary button already says it.
   let secondary: HubLink | null = null
-  if (ctx.outstanding > 0 && phase !== 'completed' && primary?.path !== 'signups') {
+  if (ctx.outstanding > 0 && phase !== 'completed' && primary?.path !== 'payments') {
     secondary = payLink(ctx.outstanding)
   } else if (ctx.canManage && cta === 'interest' && !ctx.hasAnsweredInterest) {
     // Committee members are family too, and their own answer counts.

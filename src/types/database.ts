@@ -3,10 +3,11 @@
 
 import type { ReunionPhase } from '@/lib/reunion-phase'
 
-export type Role = 'member' | 'committee' | 'admin'
+export type Role = 'member' | 'committee' | 'treasurer' | 'admin'
 export type SignupStatus = 'pending' | 'confirmed'
-export type BalanceStatus = 'unpaid' | 'partially_paid' | 'paid' | 'pending_confirmation'
-export type PaymentMethod = 'stripe' | 'zelle' | 'cashapp' | 'check' | 'other'
+export type PaymentMethod = 'stripe_card' | 'stripe_ach' | 'zelle' | 'cashapp' | 'check' | 'cash' | 'other'
+/** The ways to pay outside Stripe, which a treasurer confirms by hand. */
+export type ManualPaymentMethod = 'zelle' | 'cashapp' | 'check' | 'cash' | 'other'
 export type Gender = 'male' | 'female'
 export type RelationshipType = 'parent_child' | 'partner' | 'custom'
 export type ParentChildKind = 'biological' | 'step' | 'adoptive' | 'foster'
@@ -249,57 +250,140 @@ export type HouseholdMember = {
   created_at: string
 }
 
-export type Balance = {
+export type ChargeKind = 'event' | 'general_fund' | 'adjustment'
+export type ChargeStatus = 'active' | 'void'
+
+/**
+ * Something a member owes (migration 040). One per signup for a billed event,
+ * priced when they signed up; group-rate events are repriced by the database as
+ * the headcount crosses a tier. Cancelling voids it rather than deleting it.
+ * Written only by database functions and triggers, never by the app.
+ */
+export type Charge = {
   id: string
-  member_id: string
+  family_id: string
   reunion_id: string
+  payer_member_id: string
+  kind: ChargeKind
+  signup_id: string | null
   sub_event_id: string | null
-  amount_owed: number
-  /** Derived by trigger from the confirmed rows in `payments` — never write it directly. */
-  amount_paid: number
-  payment_method: PaymentMethod | null
-  stripe_checkout_session_id: string | null
-  /** Derived by trigger from amount_owed, amount_paid and pending payments. */
-  status: BalanceStatus
+  description: string
+  quantity: number
+  unit_amount_cents: number
+  amount_cents: number
+  status: ChargeStatus
+  voided_by: string | null
+  void_reason: string | null
+  voided_at: string | null
+  created_by: string | null
+  created_at: string
   updated_at: string
 }
 
-export type PaymentStatus = 'pending' | 'confirmed'
+/** A charge with what has been paid and reserved against it (view charge_balances). */
+export type ChargeBalance = {
+  charge_id: string
+  family_id: string
+  reunion_id: string
+  payer_member_id: string
+  kind: ChargeKind
+  signup_id: string | null
+  sub_event_id: string | null
+  description: string
+  quantity: number
+  unit_amount_cents: number
+  amount_cents: number
+  status: ChargeStatus
+  void_reason: string | null
+  created_at: string
+  paid_cents: number
+  /** Held by payments still in flight: an open checkout, a settling bank debit, an unconfirmed report. */
+  reserved_cents: number
+  payable_cents: number
+  /** Paid beyond what is owed, e.g. on a cancelled signup. */
+  credit_cents: number
+}
 
-/** One payment against a balance. Negative amounts are refunds. */
+/** One member's totals for one reunion (view member_reunion_balances). */
+export type MemberReunionBalance = {
+  family_id: string
+  reunion_id: string
+  payer_member_id: string
+  owed_cents: number
+  paid_cents: number
+  reserved_cents: number
+  payable_cents: number
+  credit_cents: number
+}
+
+export type PaymentStatus =
+  | 'pending'
+  | 'processing'
+  | 'succeeded'
+  | 'failed'
+  | 'canceled'
+  | 'pending_confirmation'
+  | 'rejected'
+  | 'refunded'
+  | 'partially_refunded'
+  | 'disputed'
+
+/** One attempt to pay, by card or by hand, spread over charges by its allocations. */
 export type Payment = {
   id: string
-  balance_id: string
-  member_id: string
+  family_id: string
   reunion_id: string
-  amount: number
+  payer_member_id: string
   method: PaymentMethod
+  amount_cents: number
+  currency: string
   status: PaymentStatus
-  paid_at: string
-  note: string | null
-  stripe_session_id: string | null
-  /**
-   * Which method Stripe actually charged: 'apple_pay', 'google_pay', 'cashapp',
-   * 'card', … Null for manual payments and for Stripe payments taken before
-   * this was captured. Deliberately a plain string, not a union — Stripe adds
-   * methods, and a union here would turn each new one into a type error on a
-   * value the database is happy to store. Use formatPaymentMethod() to render.
-   */
-  stripe_payment_method: string | null
-  /**
-   * The PaymentIntent behind a card payment. Set so a refund event, which knows
-   * nothing about the Checkout Session, can find the row it reverses. Null on
-   * manual payments and on card payments taken before it was captured.
-   */
+  status_reason: string | null
+  stripe_checkout_session_id: string | null
+  stripe_session_expires_at: string | null
   stripe_payment_intent_id: string | null
   /**
-   * Set only on a row created from a refund taken at Stripe, and unique, so a
-   * redelivered refund event cannot credit the same money twice. Null on manual
-   * refunds the committee records by hand.
+   * Which method Stripe actually charged: 'apple_pay', 'google_pay', 'cashapp',
+   * 'card', … Deliberately a plain string, not a union — Stripe adds methods.
+   * Use formatPaymentMethod() to render.
    */
-  stripe_refund_id: string | null
-  recorded_by: string | null
+  stripe_payment_method: string | null
+  stripe_fee_cents: number | null
+  manual_reference: string | null
+  note: string | null
+  paid_at: string | null
+  confirmed_by: string | null
+  confirmed_at: string | null
+  created_by: string | null
   created_at: string
+  updated_at: string
+}
+
+export type PaymentAllocation = {
+  id: string
+  family_id: string
+  payment_id: string
+  charge_id: string
+  /** Set on the negative rows a refund leaves. */
+  refund_id: string | null
+  amount_cents: number
+  created_at: string
+}
+
+export type RefundStatus = 'pending' | 'succeeded' | 'failed' | 'canceled'
+
+export type Refund = {
+  id: string
+  family_id: string
+  payment_id: string
+  amount_cents: number
+  reason: string
+  status: RefundStatus
+  stripe_refund_id: string | null
+  /** Null when the refund was made in the Stripe dashboard. */
+  requested_by: string | null
+  created_at: string
+  updated_at: string
 }
 
 /**

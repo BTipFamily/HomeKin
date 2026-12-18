@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import type { Role, VisibilitySettings } from '@/types/database'
 
 /** Mirrors the visibility rule used on the member profile page. */
@@ -9,6 +10,6 @@ export function canViewField(
   const setting = settings?.[field]
   return (
     setting === 'members' ||
-    (setting === 'committee' && ['committee', 'admin'].includes(viewerRole ?? ''))
+    (setting === 'committee' && isCommitteeRole(viewerRole ?? ''))
   )
 }

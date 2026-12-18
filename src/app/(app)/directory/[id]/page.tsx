@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -54,7 +55,7 @@ export default async function MemberProfilePage({ params }: ProfilePageProps) {
   if (!member) notFound()
 
   const isMe = currentMember?.id === member.id
-  const canEdit = isMe || ['committee', 'admin'].includes(currentMember?.role ?? '')
+  const canEdit = isMe || isCommitteeRole(currentMember?.role ?? '')
 
   // Determine visibility of contact fields
   const myRole = currentMember?.role ?? 'member'
@@ -80,7 +81,7 @@ export default async function MemberProfilePage({ params }: ProfilePageProps) {
 
   // Money is not directory information: a member sees their own, the committee
   // sees everyone's, and nobody else sees any of it.
-  const isCommittee = ['committee', 'admin'].includes(myRole)
+  const isCommittee = isCommitteeRole(myRole)
   const canViewHistory = isMe || isCommittee
 
   // No filtering here: the select policy on member_support_needs decides who

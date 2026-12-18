@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -36,7 +37,7 @@ export default async function ReportsPage() {
     .eq('auth_user_id', user.id)
     .single()
 
-  if (!me || !['committee', 'admin'].includes(me.role)) redirect('/dashboard')
+  if (!me || !isCommitteeRole(me.role)) redirect('/dashboard')
 
   const { data: reports } = await supabase
     .from('content_reports')

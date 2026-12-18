@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -22,7 +23,7 @@ export default async function NewSurveyPage({ params }: NewSurveyPageProps) {
     .select('role')
     .eq('auth_user_id', user.id)
     .single()
-  if (!member || !['committee', 'admin'].includes(member.role)) redirect(`/reunion/${id}/surveys`)
+  if (!member || !isCommitteeRole(member.role)) redirect(`/reunion/${id}/surveys`)
 
   const { data: reunion } = await supabase
     .from('reunions')

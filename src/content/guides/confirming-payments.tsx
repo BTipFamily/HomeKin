@@ -5,9 +5,9 @@ import type { GuideMeta } from '@/lib/guides/types'
 export const meta: GuideMeta = {
   slug: 'confirming-payments',
   title: "Confirming payments and seeing who owes what",
-  summary: 'The committee side of the money: the queue, the ledger, and the report.',
+  summary: 'The treasurer side of the money: the queue, the ledger, and the report.',
   section: 'taking-part',
-  role: 'committee',
+  role: 'treasurer',
 }
 
 export default function Guide() {
@@ -47,7 +47,8 @@ export default function Guide() {
         <Step n={2} title="Work the confirmation queue">
           <p>
             Each reported payment shows who, how much, and by what method. Check it against the
-            actual account, then either confirm it or remove it.
+            actual account, then either confirm it or mark it as never arrived. Only a treasurer
+            or an admin can do either; committee members see the queue but not the buttons.
           </p>
           <Screen label="Payments — reported payments to confirm">
             <div className="space-y-2">
@@ -72,8 +73,9 @@ export default function Guide() {
           </Screen>
           <p>
             Confirming marks the money as received and{' '}
-            <strong>emails that member a receipt</strong>. Removing it — &quot;This payment never
-            arrived&quot; — puts the amount back on their balance.
+            <strong>emails that member a receipt</strong>. Marking it as never arrived puts the
+            amount back on their balance. Neither deletes anything: the record of who decided is
+            kept in the payment audit log.
           </p>
         </Step>
 
@@ -96,9 +98,9 @@ export default function Guide() {
 
       <H2>Card payments are different</H2>
       <P>
-        They confirm themselves and cannot be deleted. If a card payment needs reversing, refund it
-        in Stripe and then record a negative payment here so the two agree. Deleting the record
-        alone would leave HomeKin and Stripe telling different stories.
+        They confirm themselves when Stripe says the money has arrived, and cannot be deleted. A
+        refund made in the Stripe dashboard is picked up automatically and shows here as a refund
+        line, so HomeKin and Stripe keep telling the same story.
       </P>
 
       <H2>The report</H2>

@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -9,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ArrowLeft, Calendar, Users, DollarSign } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
 import { summarizeBalances } from '@/lib/balance-summary'
+import { loadBalances } from '@/lib/ledger'
 import { setReunionPhase, updateReunion } from '@/lib/actions/reunions'
 import { REUNION_PHASES, phaseCopy, type ReunionPhase } from '@/lib/reunion-phase'
 import { ActionForm } from '@/components/action-form'
@@ -31,7 +33,7 @@ export default async function ManagePage({ params }: ManagePageProps) {
     .select('id, role')
     .eq('auth_user_id', user.id)
     .single()
-  if (!member || !['committee', 'admin'].includes(member.role)) {
+  if (!member || !isCommitteeRole(member.role)) {
     redirect(`/reunion/${id}`)
   }
 
@@ -57,12 +59,8 @@ export default async function ManagePage({ params }: ManagePageProps) {
   // list price ignored group discounts, and counted events booked directly with
   // the venue — which the family pays, not the committee, and which never get a
   // balance — as the committee's revenue. RLS shows the
-  // committee every balance in the reunion, and only the committee gets here.
-  const { data: reunionBalances } = await supabase
-    .from('balances')
-    .select('sub_event_id, amount_owed, amount_paid, status')
-    .eq('reunion_id', id)
-  const money = summarizeBalances(reunionBalances ?? [])
+  // committee every charge in the reunion, and only the committee gets here.
+  const money = summarizeBalances(await loadBalances(supabase, { reunionId: id }))
 
   // updateReunion takes the useActionState signature now and revalidates this
   // page itself, so the wrapper and its redirect are gone. The redirect was

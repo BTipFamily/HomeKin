@@ -9,7 +9,8 @@
 
 import { toCsv } from '@/lib/csv'
 import { formatPaymentMethod } from '@/lib/stripe-payment-method'
-import type { PaymentMethod, PaymentStatus, SignupStatus } from '@/types/database'
+import type { LedgerPayment } from '@/lib/ledger'
+import type { PaymentMethod, SignupStatus } from '@/types/database'
 
 export type HistorySignup = {
   sub_event_id: string
@@ -25,6 +26,8 @@ export type HistoryBalance = {
   amount_owed: number
   amount_paid: number
   status: string
+  /** A cancelled signup's charge. Kept while it holds money, as a credit. */
+  voided?: boolean
 }
 
 export type HistoryPayment = {
@@ -32,7 +35,8 @@ export type HistoryPayment = {
   balance_id: string
   amount: number
   method: PaymentMethod
-  status: PaymentStatus
+  /** 'confirmed' once it counts as paid. See LedgerPayment. */
+  status: LedgerPayment['status']
   paid_at: string
   note: string | null
   stripe_payment_method?: string | null
@@ -110,8 +114,17 @@ export function buildMemberHistory(input: {
   const balanceByEvent = new Map<string, HistoryBalance>()
   const generalBalances: HistoryBalance[] = []
   for (const balance of input.balances) {
-    if (balance.sub_event_id) balanceByEvent.set(balance.sub_event_id, balance)
-    else generalBalances.push(balance)
+    if (!balance.sub_event_id) {
+      generalBalances.push(balance)
+      continue
+    }
+    // Cancelling a paid signup and signing up again leaves two charges for one
+    // event: the cancelled one holding a credit, and the new one. The signup
+    // belongs with the live charge; the cancelled one gets its own line below.
+    const current = balanceByEvent.get(balance.sub_event_id)
+    if (!current || (current.voided && !balance.voided)) {
+      balanceByEvent.set(balance.sub_event_id, balance)
+    }
   }
 
   const entries: HistoryEntry[] = []

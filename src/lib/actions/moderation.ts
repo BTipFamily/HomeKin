@@ -1,5 +1,7 @@
 'use server'
 
+import { isCommitteeRole } from '@/lib/roles'
+
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { actionError, actionSuccess, failedWith, type ActionState } from '@/lib/action-state'
@@ -161,7 +163,7 @@ export async function unblockMember(
 async function applyResolveReport(reportId: string, status: 'actioned' | 'dismissed', note: string) {
   const role = await myRole()
   if (!role) throw new Error('You are not signed in.')
-  if (!['committee', 'admin'].includes(role)) {
+  if (!isCommitteeRole(role)) {
     throw new Error('Committee or admin access is needed to resolve a report.')
   }
 

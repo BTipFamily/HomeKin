@@ -53,7 +53,7 @@ export type GuideMeta = {
   summary: string
   section: SectionId
   /** The role needed to *perform* this, when it isn't every member. */
-  role?: 'committee' | 'admin'
+  role?: 'committee' | 'treasurer' | 'admin'
 }
 
 export type GuideModule = {

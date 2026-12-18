@@ -1,5 +1,7 @@
 'use server'
 
+import { isCommitteeRole } from '@/lib/roles'
+
 import { revalidatePath } from 'next/cache'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { parseCsv } from '@/lib/csv'
@@ -37,7 +39,7 @@ async function requireImporter(): Promise<Importer> {
     .eq('auth_user_id', user.id)
     .single()
 
-  if (!member || !['committee', 'admin'].includes(member.role)) {
+  if (!member || !isCommitteeRole(member.role)) {
     throw new Error('Committee or admin access required')
   }
   // RLS returns only the caller's row in the active family.

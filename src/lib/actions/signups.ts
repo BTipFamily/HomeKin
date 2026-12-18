@@ -1,10 +1,11 @@
 'use server'
 
+import { isCommitteeRole } from '@/lib/roles'
+
 import { revalidatePath } from 'next/cache'
-import { createClient, createServiceClient } from '@/lib/supabase/server'
+import { createClient } from '@/lib/supabase/server'
 import { sendStatement } from '@/lib/statements'
 import { type BookingMode } from '@/lib/event-pricing'
-import { repriceGroupEvent } from '@/lib/actions/group-pricing'
 import { actionSuccess, failedWith, type ActionState } from '@/lib/action-state'
 
 /**
@@ -27,54 +28,13 @@ async function emailStatement(memberId: string, reunionId: string | undefined) {
   }
 }
 
-/** The fields every balance decision below depends on. */
+/** The fields the capacity check depends on. */
 type PricedEvent = {
   id: string
   reunion_id: string
   capacity: number | null
   cost_per_person: number
   booking_mode: BookingMode
-}
-
-/**
- * Creates the member's balance for an event, or updates what it says is owed.
- *
- * `amount_owed` is always rewritten, including on an already-paid balance.
- * This used to be skipped unless the status was 'unpaid', so adding a guest
- * after paying silently left the old, too-small figure and nobody was ever
- * billed the difference. Status is derived from the payments ledger, so raising
- * the amount reopens the balance and lowering it below what has been paid
- * leaves a credit — both without anything here having to say so.
- *
- * `owed` is optional because a group event's figure is settled afterwards by
- * repriceGroupEvent, once this row exists to be included in the sweep.
- */
-async function ensureBalance(
-  event: PricedEvent,
-  memberId: string,
-  subEventId: string,
-  owed = 0
-): Promise<void> {
-  const service = createServiceClient()
-
-  const { data: existing } = await service
-    .from('balances')
-    .select('id')
-    .eq('member_id', memberId)
-    .eq('sub_event_id', subEventId)
-    .maybeSingle()
-
-  if (!existing) {
-    await service.from('balances').insert({
-      member_id: memberId,
-      reunion_id: event.reunion_id,
-      sub_event_id: subEventId,
-      amount_owed: owed,
-      amount_paid: 0,
-    })
-  } else if (owed > 0) {
-    await service.from('balances').update({ amount_owed: owed }).eq('id', existing.id)
-  }
 }
 
 /**
@@ -162,20 +122,10 @@ async function applySignup(formData: FormData) {
 
   if (error) throw new Error(error.message)
 
-  // A direct event is booked and paid for on the vendor's own site, so HomeKin
-  // records who is going and deliberately creates no balance. Billing for money
-  // the committee is not collecting would make the budget page overstate what
-  // it holds.
-  if (subEvent && subEvent.booking_mode !== 'direct' && reunionId) {
-    if (subEvent.booking_mode === 'group') {
-      // Priced from the whole event, so this member's signup may have just
-      // changed what everyone owes.
-      await ensureBalance(subEvent, member.id, subEventId)
-      await repriceGroupEvent(subEvent.id)
-    } else if (subEvent.cost_per_person > 0) {
-      await ensureBalance(subEvent, member.id, subEventId, headcount * subEvent.cost_per_person)
-    }
-  }
+  // No billing here. The signup triggers in migration 040 create the charge
+  // (priced now, and frozen), change its quantity when the headcount changes,
+  // and reprice everyone on a group event when the total crosses a tier. A
+  // direct event, booked on the vendor's own site, gets no charge at all.
 
   revalidatePath(`/reunion/${reunionId}/events/${subEventId}`)
   revalidatePath(`/reunion/${reunionId}/signups`)
@@ -207,33 +157,10 @@ async function removeSignup(signupId: string, reunionId: string, subEventId: str
 
   if (error) throw new Error(error.message)
 
-  // Cancelling used to leave the balance standing, so someone who pulled out
-  // still appeared to owe for an event they were no longer attending.
-  const serviceClient = createServiceClient()
-  const { data: balance } = await serviceClient
-    .from('balances')
-    .select('id, amount_paid')
-    .eq('member_id', member.id)
-    .eq('sub_event_id', subEventId)
-    .maybeSingle()
-
-  if (balance) {
-    if (Number(balance.amount_paid) === 0) {
-      // Nothing was ever paid, so there is nothing to keep a record of.
-      await serviceClient.from('balances').delete().eq('id', balance.id)
-    } else {
-      // Money changed hands. Zeroing what is owed leaves the payments in place
-      // and shows as a credit, which is the committee's cue to refund it —
-      // rather than quietly deleting a record of real money.
-      await serviceClient.from('balances').update({ amount_owed: 0 }).eq('id', balance.id)
-    }
-  }
-
-  // Leaving a group event can drop it back below a threshold, which puts the
-  // price up for everyone still going. Unwelcome, but the alternative is
-  // billing families less than the vendor is charging the reunion. No mode
-  // check here — repriceGroupEvent does nothing on an event that is not one.
-  await repriceGroupEvent(subEventId)
+  // The delete trigger voids this signup's charge rather than deleting it:
+  // anything already paid stays on record and shows as a credit for the
+  // treasurer to refund. On a group event the remaining families are repriced,
+  // which can put their price back up if the total drops below a tier.
 
   revalidatePath(`/reunion/${reunionId}/events/${subEventId}`)
   revalidatePath(`/reunion/${reunionId}/signups`)
@@ -297,7 +224,7 @@ export async function confirmSignup(signupId: string, reunionId: string) {
     .select('role')
     .eq('auth_user_id', user.id)
     .single()
-  if (!member || !['committee', 'admin'].includes(member.role)) {
+  if (!member || !isCommitteeRole(member.role)) {
     throw new Error('Committee access required')
   }
 

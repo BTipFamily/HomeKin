@@ -117,7 +117,7 @@ export async function previewMemberMerge(
     relationshipsIn,
   ] = await Promise.all([
     countFor('signups', 'member_id'),
-    countFor('balances', 'member_id'),
+    countFor('charges', 'payer_member_id'),
     countFor('survey_responses', 'member_id'),
     countFor('invitations', 'member_id'),
     countFor('photos', 'uploaded_by'),
@@ -128,7 +128,7 @@ export async function previewMemberMerge(
 
   const moves = [
     { label: 'Event signups', count: signups },
-    { label: 'Balances', count: balances },
+    { label: 'Charges', count: balances },
     { label: 'Family relationships', count: relationshipsOut + relationshipsIn },
     { label: 'Survey responses', count: surveyResponses },
     { label: 'Invitations', count: invitations },
@@ -150,17 +150,20 @@ export async function previewMemberMerge(
     )
   }
 
-  // Balances against the same sub-event: the one case merge_members refuses.
+  // Two active charges for the same event: one of the cases merge_members
+  // refuses. A cancelled (void) charge never clashes.
   const { data: removeBalances, error: rbError } = await service
-    .from('balances')
+    .from('charges')
     .select('reunion_id, sub_event_id, sub_event:sub_event_id(name)')
-    .eq('member_id', removeId)
+    .eq('payer_member_id', removeId)
+    .eq('status', 'active')
   if (rbError) throw new Error(rbError.message)
 
   const { data: keepBalances, error: kbError } = await service
-    .from('balances')
+    .from('charges')
     .select('reunion_id, sub_event_id')
-    .eq('member_id', keepId)
+    .eq('payer_member_id', keepId)
+    .eq('status', 'active')
   if (kbError) throw new Error(kbError.message)
 
   type BalanceKey = { reunion_id: string; sub_event_id: string | null }
@@ -176,7 +179,21 @@ export async function previewMemberMerge(
   if (clashing.length > 0) {
     const names = [...new Set(clashing.map((b) => b.sub_event?.name ?? 'General Fund'))]
     blockers.push(
-      `Both profiles have a balance for ${names.join(', ')}. Money is never combined automatically — settle or delete one of those balances, then come back.`
+      `Both profiles are being charged for ${names.join(', ')}. Money is never combined automatically — cancel one of those signups (any payment on it becomes a credit), then come back.`
+    )
+  }
+
+  // The other case: one profile confirmed the other's payment. Merged, that
+  // would read as somebody confirming their own money.
+  const { count: crossConfirmed } = await service
+    .from('payments')
+    .select('id', { count: 'exact', head: true })
+    .or(
+      `and(payer_member_id.eq.${removeId},confirmed_by.eq.${keepId}),and(payer_member_id.eq.${keepId},confirmed_by.eq.${removeId})`
+    )
+  if ((crossConfirmed ?? 0) > 0) {
+    blockers.push(
+      'One of these profiles confirmed a payment made by the other. Ask another treasurer to re-confirm it first.'
     )
   }
 
@@ -208,7 +225,7 @@ export type MergeOutcome = {
 const REPORT_LABELS: Record<string, string> = {
   signups_moved: 'Event signups moved',
   signups_duplicate_dropped: 'Duplicate signups removed',
-  balances_moved: 'Balances moved',
+  balances_moved: 'Charges moved',
   relationships_moved: 'Family relationships moved',
   relationships_self_dropped: 'Self-relationships removed',
   relationships_duplicate_dropped: 'Duplicate relationships removed',

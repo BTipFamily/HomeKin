@@ -1,5 +1,7 @@
 'use server'
 
+import { isCommitteeRole } from '@/lib/roles'
+
 import { revalidatePath } from 'next/cache'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { sendEmail } from '@/lib/email'
@@ -29,7 +31,7 @@ export async function sendInvitations(
     .select('id, role, name, family_id')
     .eq('auth_user_id', user.id)
     .single()
-  if (!sender || !['committee', 'admin'].includes(sender.role)) {
+  if (!sender || !isCommitteeRole(sender.role)) {
     throw new Error('Committee access required')
   }
 

@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -31,7 +32,7 @@ export default async function EditEventPage({ params }: EditEventPageProps) {
     .select('role')
     .eq('auth_user_id', user.id)
     .single()
-  if (!['committee', 'admin'].includes(member?.role ?? '')) {
+  if (!isCommitteeRole(member?.role ?? '')) {
     redirect(`/reunion/${id}/events/${eventId}`)
   }
 

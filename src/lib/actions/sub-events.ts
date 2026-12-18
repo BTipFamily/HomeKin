@@ -1,5 +1,7 @@
 'use server'
 
+import { isCommitteeRole } from '@/lib/roles'
+
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
@@ -134,7 +136,7 @@ async function applyDeleteSubEvent(eventId: string, reunionId: string) {
     .select('role, family_id')
     .eq('auth_user_id', user.id)
     .single()
-  if (!member || !['committee', 'admin'].includes(member.role)) {
+  if (!member || !isCommitteeRole(member.role)) {
     throw new Error('Committee or admin access required')
   }
 
@@ -168,7 +170,7 @@ export async function createSubEvent(
       .select('id, role')
       .eq('auth_user_id', user.id)
       .single()
-    if (!member || !['committee', 'admin'].includes(member.role)) {
+    if (!member || !isCommitteeRole(member.role)) {
       throw new Error('Committee or admin access required')
     }
 

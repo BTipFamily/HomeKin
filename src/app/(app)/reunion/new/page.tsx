@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -18,7 +19,7 @@ export default async function NewReunionPage() {
     .eq('auth_user_id', user.id)
     .single()
 
-  if (!['committee', 'admin'].includes(member?.role ?? '')) redirect('/dashboard')
+  if (!isCommitteeRole(member?.role ?? '')) redirect('/dashboard')
 
   return (
     <div className="mx-auto max-w-xl px-4 py-8 sm:px-6">

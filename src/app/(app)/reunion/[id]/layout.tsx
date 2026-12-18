@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { ReunionBottomBar, ReunionTabs } from '@/components/layout/reunion-nav'
@@ -38,7 +39,7 @@ export default async function ReunionLayout({
   const navProps = {
     reunionId: id,
     reunionName: reunion.name,
-    canManage: ['committee', 'admin'].includes(member.role),
+    canManage: isCommitteeRole(member.role),
     reunions: reunions ?? [],
   }
 

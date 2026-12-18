@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -68,7 +69,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
     ])
 
   const reunions = (reunionRows ?? []) as Reunion[]
-  const canManage = ['committee', 'admin'].includes(member.role)
+  const canManage = isCommitteeRole(member.role)
   const today = todayIso()
   const featured = pickFeatured(reunions, today)
   const others = reunions.filter((r) => r.id !== featured?.id)

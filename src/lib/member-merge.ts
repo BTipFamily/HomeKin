@@ -247,7 +247,8 @@ export type FieldOutcome = {
   filledFromRemoved: boolean
 }
 
-const ROLE_RANK: Record<Role, number> = { member: 0, committee: 1, admin: 2 }
+// Same order as merge_members in the database: treasurer is committee plus money.
+const ROLE_RANK: Record<Role, number> = { member: 0, committee: 1, treasurer: 2, admin: 3 }
 
 /** The higher of two roles — merging never demotes anyone. */
 export function mergeRole(a: Role, b: Role): Role {

@@ -1,3 +1,4 @@
+import { isCommitteeRole, isMoneyRole } from '@/lib/roles'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -7,7 +8,7 @@ import { ArrowLeft, TrendingUp, AlertCircle, Clock, FileText } from 'lucide-reac
 import { formatCurrency } from '@/lib/utils'
 import { formatPaymentMethod } from '@/lib/stripe-payment-method'
 import { BalanceBadge } from '@/components/member-history-view'
-import type { Payment } from '@/types/database'
+import { fromCents, loadBalances, loadPaymentLines, type LedgerPayment } from '@/lib/ledger'
 import PaymentRow from './payment-row'
 
 interface BudgetPageProps {
@@ -35,53 +36,88 @@ export default async function PaymentsPage({ params }: BudgetPageProps) {
     .select('role')
     .eq('auth_user_id', user.id)
     .single()
-  if (!member || !['committee', 'admin'].includes(member.role)) redirect(`/reunion/${id}`)
+  if (!member || !isCommitteeRole(member.role)) redirect(`/reunion/${id}`)
 
-  const { data: reunion } = await supabase
-    .from('reunions')
-    .select('id, name')
-    .eq('id', id)
-    .single()
+  const { data: reunion } = await supabase.from('reunions').select('id, name').eq('id', id).single()
   if (!reunion) notFound()
 
-  const { data: balanceRows } = await supabase
-    .from('balances')
-    .select('*, member:member_id(id, name, email), sub_event:sub_event_id(id, name)')
-    .eq('reunion_id', id)
+  // Confirming and rejecting is the treasurer's (or an admin's); committee sees
+  // the same page without the buttons.
+  const canDecide = isMoneyRole(member.role)
 
-  const { data: paymentRows } = await supabase
-    .from('payments')
-    .select('*')
-    .eq('reunion_id', id)
-    .order('paid_at', { ascending: false })
+  const ledger = await loadBalances(supabase, { reunionId: id })
+  const lines = await loadPaymentLines(
+    supabase,
+    ledger.map((b) => b.id)
+  )
 
-  type BalanceRow = {
-    id: string
-    amount_owed: number
-    amount_paid: number
-    status: string
-    member: { id: string; name: string; email: string } | null
-    sub_event: { id: string; name: string } | null
+  const memberIds = [...new Set(ledger.map((b) => b.member_id))]
+  const [{ data: people }, { data: events }, { data: reportedRows }] = await Promise.all([
+    memberIds.length
+      ? supabase.from('members').select('id, name, email').in('id', memberIds)
+      : Promise.resolve({
+          data: [] as { id: string; name: string; email: string | null }[],
+        }),
+    supabase.from('sub_events').select('id, name').eq('reunion_id', id),
+    // Reported by a member and waiting on the treasurer. Whole payments, not
+    // per-charge lines: a treasurer confirms the money that arrived.
+    supabase
+      .from('payments')
+      .select(
+        'id, payer_member_id, amount_cents, method, paid_at, created_at, note, stripe_payment_method'
+      )
+      .eq('reunion_id', id)
+      .eq('status', 'pending_confirmation')
+      .order('created_at'),
+  ])
+  const personById = new Map(
+    (people ?? []).map((p) => [
+      p.id as string,
+      p as { id: string; name: string; email: string | null },
+    ])
+  )
+  const eventName = new Map((events ?? []).map((e) => [e.id as string, e.name as string]))
+
+  const balances = ledger.map((b) => ({
+    ...b,
+    member: personById.get(b.member_id) ?? null,
+    eventName: b.sub_event_id ? (eventName.get(b.sub_event_id) ?? b.description) : b.description,
+  }))
+  const balanceById = new Map(balances.map((b) => [b.id, b]))
+
+  const paymentsByBalance = new Map<string, LedgerPayment[]>()
+  for (const line of [...lines].reverse()) {
+    const list = paymentsByBalance.get(line.balance_id) ?? []
+    list.push(line)
+    paymentsByBalance.set(line.balance_id, list)
   }
 
-  const balances = (balanceRows ?? []) as unknown as BalanceRow[]
-  const payments = (paymentRows ?? []) as unknown as Payment[]
+  const pending = (reportedRows ?? []).map((p) => {
+    const charges = lines.filter((l) => l.id === p.id).map((l) => balanceById.get(l.balance_id))
+    return {
+      id: p.id as string,
+      amount: fromCents(p.amount_cents as number),
+      method: p.method as LedgerPayment['method'],
+      paid_at: (p.paid_at ?? p.created_at) as string,
+      note: p.note as string | null,
+      stripe_payment_method: p.stripe_payment_method as string | null,
+      memberName: personById.get(p.payer_member_id as string)?.name ?? 'Unknown member',
+      eventName:
+        charges
+          .map((c) => c?.eventName)
+          .filter(Boolean)
+          .join(', ') || 'General Fund',
+    }
+  })
 
-  const paymentsByBalance = new Map<string, Payment[]>()
-  for (const payment of payments) {
-    const list = paymentsByBalance.get(payment.balance_id) ?? []
-    list.push(payment)
-    paymentsByBalance.set(payment.balance_id, list)
-  }
-
-  const confirmed = payments.filter((p) => p.status === 'confirmed')
-  const pending = payments.filter((p) => p.status === 'pending')
-
-  const totalOwed = balances.reduce((s, b) => s + Number(b.amount_owed), 0)
-  const totalPaid = confirmed.reduce((s, p) => s + Number(p.amount), 0)
-  const stripePaid = confirmed
-    .filter((p) => p.method === 'stripe')
-    .reduce((s, p) => s + Number(p.amount), 0)
+  const confirmed = lines.filter((p) => p.status === 'confirmed')
+  // Summed in cents: refunds are negative lines, so this is net of them.
+  const centsOf = (xs: { amount: number }[]) =>
+    xs.reduce((s, p) => s + Math.round(p.amount * 100), 0)
+  const totalOwed = balances.reduce((s, b) => s + Math.round(b.amount_owed * 100), 0) / 100
+  const totalPaid = centsOf(confirmed) / 100
+  const stripePaid =
+    centsOf(confirmed.filter((p) => p.method === 'stripe_card' || p.method === 'stripe_ach')) / 100
   const manualPaid = totalPaid - stripePaid
   const outstanding = balances.reduce(
     (s, b) => s + Math.max(Number(b.amount_owed) - Number(b.amount_paid), 0),
@@ -92,7 +128,9 @@ export default async function PaymentsPage({ params }: BudgetPageProps) {
   const sorted = [...balances].sort(
     (a, b) =>
       (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9) ||
-      Number(b.amount_owed) - Number(b.amount_paid) - (Number(a.amount_owed) - Number(a.amount_paid)) ||
+      Number(b.amount_owed) -
+        Number(b.amount_paid) -
+        (Number(a.amount_owed) - Number(a.amount_paid)) ||
       (a.member?.name ?? '').localeCompare(b.member?.name ?? '')
   )
 
@@ -160,7 +198,7 @@ export default async function PaymentsPage({ params }: BudgetPageProps) {
                 <p className="text-sm text-muted-foreground">Awaiting Confirmation</p>
                 <p className="text-2xl font-bold">{pending.length}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {formatCurrency(pending.reduce((s, p) => s + Number(p.amount), 0))} reported
+                  {formatCurrency(centsOf(pending) / 100)} reported
                 </p>
               </div>
               <Clock className="h-8 w-8 text-muted-foreground opacity-40" />
@@ -178,18 +216,16 @@ export default async function PaymentsPage({ params }: BudgetPageProps) {
             </CardTitle>
           </CardHeader>
           <CardContent className="divide-y p-0">
-            {pending.map((payment) => {
-              const balance = balances.find((b) => b.id === payment.balance_id)
-              return (
-                <PaymentRow
-                  key={payment.id}
-                  payment={payment}
-                  reunionId={id}
-                  memberName={balance?.member?.name ?? 'Unknown member'}
-                  eventName={balance?.sub_event?.name ?? 'General Fund'}
-                />
-              )
-            })}
+            {pending.map((payment) => (
+              <PaymentRow
+                key={payment.id}
+                payment={payment}
+                reunionId={id}
+                memberName={payment.memberName}
+                eventName={payment.eventName}
+                canDecide={canDecide}
+              />
+            ))}
           </CardContent>
         </Card>
       )}
@@ -224,7 +260,8 @@ export default async function PaymentsPage({ params }: BudgetPageProps) {
                           {balance.member?.name ?? 'Unknown member'}
                         </Link>
                         <p className="text-xs text-muted-foreground">
-                          {balance.sub_event?.name ?? 'General Fund'}
+                          {balance.eventName}
+                          {balance.voided ? ' · cancelled' : ''}
                           {balance.member?.email ? ` · ${balance.member.email}` : ''}
                         </p>
                       </div>
@@ -252,7 +289,10 @@ export default async function PaymentsPage({ params }: BudgetPageProps) {
                     {balancePayments.length > 0 && (
                       <ul className="mt-2 space-y-1 border-t pt-2 text-xs text-muted-foreground">
                         {balancePayments.map((payment) => (
-                          <li key={payment.id} className="flex items-center justify-between gap-2">
+                          <li
+                            key={`${payment.id}:${payment.is_refund ? 'refund' : 'paid'}:${payment.paid_at}`}
+                            className="flex items-center justify-between gap-2"
+                          >
                             <span>
                               {payment.paid_at.slice(0, 10)} ·{' '}
                               {formatPaymentMethod(payment.method, payment.stripe_payment_method)}

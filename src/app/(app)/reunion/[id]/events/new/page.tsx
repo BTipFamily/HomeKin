@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -29,7 +30,7 @@ export default async function NewEventPage({ params }: NewEventPageProps) {
     .select('role')
     .eq('auth_user_id', user.id)
     .single()
-  if (!['committee', 'admin'].includes(member?.role ?? '')) redirect(`/reunion/${id}/events`)
+  if (!isCommitteeRole(member?.role ?? '')) redirect(`/reunion/${id}/events`)
 
   const { data: reunion } = await supabase
     .from('reunions')

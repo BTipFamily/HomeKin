@@ -36,7 +36,7 @@ function serverActionModules(): { name: string; source: string }[] {
 // has to be a deliberate act, not something a refactor does quietly.
 const MUST_RETURN_STATE: Record<string, string[]> = {
   'signups.ts': ['upsertSignup', 'cancelSignup'],
-  'balances.ts': ['reportManualPayment', 'confirmPayment', 'deletePayment'],
+  'balances.ts': ['reportManualPayment', 'confirmPayment', 'rejectPayment'],
   'members.ts': ['updateMemberProfile', 'createProxyMember', 'updateMemberRole'],
   'reunions.ts': ['updateReunion'],
   'relationships.ts': ['deleteRelationship'],

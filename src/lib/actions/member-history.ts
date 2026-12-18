@@ -1,5 +1,8 @@
 'use server'
 
+import { isCommitteeRole } from '@/lib/roles'
+import { loadBalances, loadPaymentLines } from '@/lib/ledger'
+
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import {
   rollupByDeadline,
@@ -68,35 +71,30 @@ export type MemberHistory = { entries: HistoryEntry[]; totals: HistoryTotals }
  */
 export async function getMemberHistory(memberId: string): Promise<MemberHistory> {
   const viewer = await currentMember()
-  const isPrivileged = ['committee', 'admin'].includes(viewer.role)
+  const isPrivileged = isCommitteeRole(viewer.role)
   if (viewer.id !== memberId && !isPrivileged) {
     throw new Error('You can only view your own history.')
   }
 
   const service = createServiceClient()
-  const [{ data: signups }, { data: balances }, { data: payments }, context] = await Promise.all([
+  const [{ data: signups }, balances, context] = await Promise.all([
     service
       .from('signups')
       .select('sub_event_id, headcount, status, created_at')
       .eq('member_id', memberId)
       .eq('family_id', viewer.family_id),
-    service
-      .from('balances')
-      .select('id, sub_event_id, reunion_id, amount_owed, amount_paid, status')
-      .eq('member_id', memberId)
-      .eq('family_id', viewer.family_id),
-    service
-      .from('payments')
-      .select('id, balance_id, amount, method, status, paid_at, note, stripe_payment_method')
-      .eq('member_id', memberId)
-      .eq('family_id', viewer.family_id),
+    loadBalances(service, { familyId: viewer.family_id, memberId }),
     loadContext(viewer.family_id),
   ])
+  const payments = await loadPaymentLines(
+    service,
+    balances.map((b) => b.id)
+  )
 
   const entries = buildMemberHistory({
     signups: (signups ?? []) as HistorySignup[],
-    balances: (balances ?? []) as HistoryBalance[],
-    payments: (payments ?? []) as HistoryPayment[],
+    balances,
+    payments,
     ...context,
   })
 
@@ -134,7 +132,7 @@ export type ReunionReport = {
  */
 export async function getReunionReport(reunionId: string): Promise<ReunionReport> {
   const viewer = await currentMember()
-  if (!['committee', 'admin'].includes(viewer.role)) {
+  if (!isCommitteeRole(viewer.role)) {
     throw new Error('Committee or admin access required')
   }
 
@@ -144,31 +142,15 @@ export async function getReunionReport(reunionId: string): Promise<ReunionReport
   const reunion = context.reunions.find((r) => r.id === reunionId)
   if (!reunion) throw new Error('That reunion no longer exists.')
 
-  const [
-    { data: signups },
-    { data: balances },
-    { data: payments },
-    { data: members },
-    { data: deadlineRows },
-  ] = await Promise.all([
+  const [{ data: signups }, balances, { data: members }, { data: deadlineRows }] =
+    await Promise.all([
     eventIds.length > 0
       ? service
           .from('signups')
           .select('member_id, sub_event_id, headcount, status, created_at')
           .in('sub_event_id', eventIds)
       : Promise.resolve({ data: [] }),
-    service
-      .from('balances')
-      .select('id, member_id, sub_event_id, reunion_id, amount_owed, amount_paid, status')
-      .eq('reunion_id', reunionId)
-      .eq('family_id', viewer.family_id),
-    service
-      .from('payments')
-      .select(
-        'id, member_id, balance_id, amount, method, status, paid_at, note, stripe_payment_method'
-      )
-      .eq('reunion_id', reunionId)
-      .eq('family_id', viewer.family_id),
+    loadBalances(service, { familyId: viewer.family_id, reunionId }),
     service
       .from('members')
       .select('id, name, email')
@@ -184,6 +166,11 @@ export async function getReunionReport(reunionId: string): Promise<ReunionReport
       : Promise.resolve({ data: [] }),
   ])
 
+  const payments = await loadPaymentLines(
+    service,
+    balances.map((b) => b.id)
+  )
+
   const asOf = today()
   const byEvent = deadlinesByEvent((deadlineRows ?? []) as (Deadline & { sub_event_id: string })[])
   const allInstalments: Instalment[] = []
@@ -197,14 +184,14 @@ export async function getReunionReport(reunionId: string): Promise<ReunionReport
   }
 
   const balancesByMember = new Map<string, HistoryBalance[]>()
-  for (const b of (balances ?? []) as (HistoryBalance & WithMember)[]) {
+  for (const b of balances) {
     const list = balancesByMember.get(b.member_id) ?? []
     list.push(b)
     balancesByMember.set(b.member_id, list)
   }
 
   const paymentsByMember = new Map<string, HistoryPayment[]>()
-  for (const p of (payments ?? []) as (HistoryPayment & WithMember)[]) {
+  for (const p of payments) {
     const list = paymentsByMember.get(p.member_id) ?? []
     list.push(p)
     paymentsByMember.set(p.member_id, list)

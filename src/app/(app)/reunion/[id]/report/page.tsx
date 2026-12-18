@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -24,7 +25,7 @@ export default async function ReunionReportPage({ params }: ReportPageProps) {
     .select('role')
     .eq('auth_user_id', user.id)
     .single()
-  if (!member || !['committee', 'admin'].includes(member.role)) redirect(`/reunion/${id}`)
+  if (!member || !isCommitteeRole(member.role)) redirect(`/reunion/${id}`)
 
   const report = await getReunionReport(id)
 

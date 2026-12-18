@@ -36,6 +36,7 @@ import {
 } from '@/lib/statement-email'
 import { createServiceClient } from '@/lib/supabase/server'
 import { withFamilyParam } from '@/lib/family'
+import { fromCents, loadBalances, loadPaymentLines, sumBalances } from '@/lib/ledger'
 
 /** The family's slug, for the `?f=` that lands an emailed link in the right family. */
 export async function familySlugFor(familyId: string | null | undefined): Promise<string | null> {
@@ -79,7 +80,7 @@ async function loadStatement(memberId: string, reunionId: string) {
 
   const eventIds = ((events ?? []) as { id: string }[]).map((e) => e.id)
 
-  const [{ data: signups }, { data: balances }, { data: payments }, { data: deadlines }] =
+  const [{ data: signups }, balances, { data: deadlines }] =
     await Promise.all([
       eventIds.length > 0
         ? service
@@ -88,16 +89,11 @@ async function loadStatement(memberId: string, reunionId: string) {
             .eq('member_id', memberId)
             .in('sub_event_id', eventIds)
         : Promise.resolve({ data: [] }),
-      service
-        .from('balances')
-        .select('id, sub_event_id, reunion_id, amount_owed, amount_paid, status')
-        .eq('member_id', memberId)
-        .eq('reunion_id', reunionId),
-      service
-        .from('payments')
-        .select('id, balance_id, amount, method, status, paid_at, note')
-        .eq('member_id', memberId)
-        .eq('reunion_id', reunionId),
+      loadBalances(service, {
+        familyId: member.family_id as string,
+        memberId,
+        reunionId,
+      }),
       eventIds.length > 0
         ? service
             .from('event_deadlines')
@@ -114,8 +110,11 @@ async function loadStatement(memberId: string, reunionId: string) {
     familySlug: await familySlugFor(reunion.family_id as string),
     events: (events ?? []) as HistoryEvent[],
     signups: (signups ?? []) as HistorySignup[],
-    balances: (balances ?? []) as HistoryBalance[],
-    payments: (payments ?? []) as HistoryPayment[],
+    balances: balances as HistoryBalance[],
+    payments: (await loadPaymentLines(
+      service,
+      balances.map((b) => b.id)
+    )) as HistoryPayment[],
     deadlines: (deadlines ?? []) as (Deadline & { sub_event_id: string })[],
   }
 }
@@ -266,29 +265,24 @@ export async function sendReceipt(paymentId: string): Promise<EmailResult> {
   const { data: payment } = await service
     .from('payments')
     .select(
-      'id, member_id, reunion_id, balance_id, amount, method, status, paid_at, stripe_payment_method, family_id'
+      'id, payer_member_id, reunion_id, amount_cents, method, status, paid_at, created_at, stripe_payment_method, family_id'
     )
     .eq('id', paymentId)
     .maybeSingle()
 
   if (!payment) return { sent: false, reason: 'failed', detail: 'Payment not found' }
 
-  // A refund is a correction between the committee and Stripe, not something to
-  // congratulate somebody on receiving.
-  if (Number(payment.amount) < 0) {
-    return { sent: false, reason: 'failed', detail: 'Refunds are not acknowledged by email' }
-  }
-
-  // Only confirmed money is acknowledged. A member who has just reported a Zelle
-  // transfer does not need an email repeating what they typed, and telling them
-  // it "arrived" before the committee agrees would be a lie.
-  if (payment.status !== 'confirmed') {
-    return { sent: false, reason: 'failed', detail: 'Payment is not confirmed yet' }
+  // Only money that has arrived is acknowledged. A member who has just reported
+  // a Zelle transfer does not need an email repeating what they typed, and
+  // telling them it "arrived" before the treasurer agrees would be a lie.
+  // Refunds have their own rows and are never acknowledged here.
+  if (payment.status !== 'succeeded') {
+    return { sent: false, reason: 'failed', detail: 'Payment has not succeeded' }
   }
 
   const { error: logError } = await service.from('email_sends').insert({
     kind: 'payment_receipt',
-    member_id: payment.member_id as string,
+    member_id: payment.payer_member_id as string,
     reunion_id: payment.reunion_id as string,
     payment_id: payment.id as string,
   })
@@ -301,35 +295,50 @@ export async function sendReceipt(paymentId: string): Promise<EmailResult> {
     return { sent: false, reason: 'failed', detail: logError.message }
   }
 
-  const [{ data: member }, { data: reunion }, { data: balance }] = await Promise.all([
-    service.from('members').select('name, email').eq('id', payment.member_id).maybeSingle(),
+  // What this payment paid for, and where those charges now stand.
+  const { data: allocations } = await service
+    .from('payment_allocations')
+    .select('charge_id')
+    .eq('payment_id', paymentId)
+    .is('refund_id', null)
+  const chargeIds = ((allocations ?? []) as { charge_id: string }[]).map((a) => a.charge_id)
+
+  const [{ data: member }, { data: reunion }, charges] = await Promise.all([
+    service.from('members').select('name, email').eq('id', payment.payer_member_id).maybeSingle(),
     service.from('reunions').select('name').eq('id', payment.reunion_id).maybeSingle(),
-    service
-      .from('balances')
-      .select('amount_owed, amount_paid, sub_event:sub_event_id(name)')
-      .eq('id', payment.balance_id)
-      .maybeSingle(),
+    loadBalances(service, {
+      familyId: payment.family_id as string,
+      chargeIds,
+      hideEmptyVoids: false,
+    }),
   ])
 
   if (!member || !reunion) {
     return { sent: false, reason: 'failed', detail: 'Member or reunion not found' }
   }
 
-  const owed = Number(balance?.amount_owed ?? 0)
-  const paid = Number(balance?.amount_paid ?? 0)
-  const subEvent = balance?.sub_event as { name: string } | { name: string }[] | null
-  const eventName = Array.isArray(subEvent) ? subEvent[0]?.name : subEvent?.name
+  const eventIds = [...new Set(charges.map((c) => c.sub_event_id).filter(Boolean))] as string[]
+  const { data: events } = eventIds.length
+    ? await service.from('sub_events').select('id, name').in('id', eventIds)
+    : { data: [] as { id: string; name: string }[] }
+  const eventName = new Map(
+    ((events ?? []) as { id: string; name: string }[]).map((e) => [e.id, e.name])
+  )
+  const names = charges.map((c) =>
+    c.sub_event_id ? (eventName.get(c.sub_event_id) ?? c.description) : c.description
+  )
+  const { owed, paid } = sumBalances(charges)
 
   const input = {
     memberName: member.name as string,
     reunionName: reunion.name as string,
-    eventName: eventName ?? 'General Fund',
-    amount: Number(payment.amount),
+    eventName: names.join(', ') || 'General Fund',
+    amount: fromCents(payment.amount_cents as number),
     method: payment.method as string,
     stripePaymentMethod: payment.stripe_payment_method as string | null,
-    paidAt: (payment.paid_at as string).slice(0, 10),
-    // amount_paid is derived by trigger and already includes this payment, so
-    // the difference is what genuinely remains.
+    paidAt: ((payment.paid_at ?? payment.created_at) as string).slice(0, 10),
+    // The ledger already counts this payment, so the difference is what
+    // genuinely remains on the things it paid for.
     remaining: Math.max(Math.round((owed - paid) * 100) / 100, 0),
     payUrl: withFamilyParam(
       `${appOrigin()}/reunion/${payment.reunion_id}/signups`,

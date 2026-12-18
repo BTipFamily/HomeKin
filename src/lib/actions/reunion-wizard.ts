@@ -1,5 +1,7 @@
 'use server'
 
+import { isCommitteeRole } from '@/lib/roles'
+
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { geocodeAddress } from '@/lib/geocoding'
@@ -32,7 +34,7 @@ export async function createReunionWithPlan(draft: ReunionWizardDraft) {
     .select('id, role')
     .eq('auth_user_id', user.id)
     .single()
-  if (!member || !['committee', 'admin'].includes(member.role)) {
+  if (!member || !isCommitteeRole(member.role)) {
     throw new Error('Committee or admin access required')
   }
 

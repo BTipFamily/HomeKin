@@ -19,6 +19,7 @@ import { ActionButton } from '@/components/action-button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import type { Role } from '@/types/database'
+import { ROLE_LABELS } from '@/lib/roles'
 
 export default async function AdminMembersPage() {
   const supabase = await createClient()
@@ -160,7 +161,7 @@ export default async function AdminMembersPage() {
                 <div className="flex items-center justify-end gap-1">
                   {member.id !== currentMember?.id && (
                     <>
-                      {(['member', 'committee', 'admin'] as const)
+                      {(['member', 'committee', 'treasurer', 'admin'] as const)
                         .filter((role) => role !== member.role)
                         .map((role) => (
                           <ActionButton
@@ -170,7 +171,7 @@ export default async function AdminMembersPage() {
                             size="sm"
                             className="text-xs"
                           >
-                            → {role.charAt(0).toUpperCase() + role.slice(1)}
+                            → {ROLE_LABELS[role]}
                           </ActionButton>
                         ))}
                     </>
