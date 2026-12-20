@@ -17,9 +17,8 @@ export default function Guide() {
   return (
     <>
       <P>
-        HomeKin deliberately lets you create a reunion with <strong>no dates at all</strong>. That
-        is the whole idea: you ask the family whether they would come and when they could travel,
-        and the date comes out of their answers rather than being announced at them.
+        HomeKin lets you create a reunion with <strong>no dates at all</strong>. Name it first,
+        then settle the date and the place on the planning page when you are ready.
       </P>
       <P>
         Start from <UI>New Reunion</UI> on the dashboard or in the reunion switcher.
@@ -52,9 +51,9 @@ export default function Guide() {
                 </div>
               </div>
               <p className="text-xs text-muted-foreground">
-                The exact dates come later, once the family has said when they can travel.
+                You set the exact dates next, on the planning page.
               </p>
-              <Button>Create and gather interest</Button>
+              <Button>Continue</Button>
             </div>
           </Screen>
           <p>
@@ -65,8 +64,8 @@ export default function Guide() {
 
         <Step n={2} title="Review and create">
           <p>
-            Confirm what you typed and press the button. You land straight on the interest page,
-            because that is the next thing that needs to happen.
+            Confirm what you typed and press <UI>Create reunion</UI>. You land straight on the
+            planning page, because a date and a place are the next things to settle.
           </p>
         </Step>
       </Steps>
@@ -75,16 +74,14 @@ export default function Guide() {
         <p>
           The most common worry when a reunion appears is that a decision has already been made
           without them. It hasn&apos;t — at this point the reunion has no dates and no events. Say
-          so when you point people at the interest form; it is the difference between a good
-          response rate and a suspicious one.
+          so in the chat or an announcement, and ask which dates would suit people.
         </p>
       </GuideNote>
 
       <H2>What happens next</H2>
       <P>
-        The reunion opens in its <em>gathering interest</em> stage. Point the family at the
-        interest page, wait for answers, then use the planning page to pick the window that suits
-        the most households and settle on a place. Events, signups and money all come after that.
+        The reunion opens in its <em>planning</em> stage. Use the planning page to settle the date
+        and the place. Events, signups and money all come after that.
       </P>
     </>
   )

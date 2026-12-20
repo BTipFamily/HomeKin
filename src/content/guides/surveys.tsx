@@ -8,7 +8,7 @@ import type { GuideMeta } from '@/lib/guides/types'
 export const meta: GuideMeta = {
   slug: 'surveys',
   title: 'Surveys',
-  summary: 'Ask the family a question the interest form did not cover.',
+  summary: 'Ask the family a question, and read the answers in one place.',
   section: 'keeping-in-touch',
 }
 
@@ -16,9 +16,8 @@ export default function Guide() {
   return (
     <>
       <P>
-        The interest form asks the big planning questions once. Surveys are for everything after
-        that — t-shirt sizes, which Saturday activity people would prefer, what went well last
-        time. Anyone can answer; committee members and admins build them.
+        Surveys are for anything you want to ask the whole family — which dates suit them,
+        t-shirt sizes, which Saturday activity people would prefer, what went well last time. Anyone can answer; committee members and admins build them.
       </P>
 
       <H2>Answering one</H2>

@@ -65,7 +65,7 @@ export default function Guide() {
       <H2>Inside a reunion</H2>
       <P>
         A reunion&apos;s own sections — Overview, Events, Signups &amp; Pay, Agenda, Chat, Photos,
-        Map, Surveys, Interest — sit in a row of tabs just under the top bar. The tab you are on
+        Map, Surveys — sit in a row of tabs just under the top bar. The tab you are on
         is highlighted, including on the pages inside it, so an event&apos;s own page still shows{' '}
         <UI>Events</UI>.
       </P>
@@ -76,8 +76,7 @@ export default function Guide() {
       </P>
       <P>
         The <UI>Overview</UI> page leads with whatever the reunion needs from you right now —
-        telling the committee whether you can come, paying what is still due, or checking the
-        schedule — with every section laid out underneath.
+        signing up for events, paying what is still due, or checking the schedule — with every section laid out underneath.
       </P>
 
       <H2>The top right</H2>

@@ -345,7 +345,7 @@ function NoReunionYet({ canManage }: { canManage: boolean }) {
         </h2>
         <p className="mt-2 text-white/85">
           {canManage
-            ? 'Start with a name. HomeKin walks you through interest, dates, events, signups and money from there.'
+            ? 'Start with a name. HomeKin walks you through dates, events, signups and money from there.'
             : 'Your committee is setting things up. You’ll see it here the moment it’s ready.'}
         </p>
         {canManage && (

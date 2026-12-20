@@ -56,10 +56,9 @@ export default function Guide() {
 
       <H2>The stage</H2>
       <P>
-        Every reunion is at one of six stages: <UI>Draft</UI>, <UI>Gathering interest</UI>,{' '}
-        <UI>Planning</UI>, <UI>Registration open</UI>, <UI>Finalized</UI> and{' '}
-        <UI>Completed</UI>. The stage decides what the reunion&apos;s Overview page puts first for
-        everyone — the interest form while you are gathering interest, signing up and paying once
+        Every reunion is at one of five stages: <UI>Draft</UI>, <UI>Planning</UI>,{' '}
+        <UI>Registration open</UI>, <UI>Finalized</UI> and <UI>Completed</UI>. The stage decides what the reunion&apos;s Overview page puts first for
+        everyone — the family chat while you are planning, signing up and paying once
         registration is open, the schedule once it is finalized, the photos afterwards.
       </P>
       <P>

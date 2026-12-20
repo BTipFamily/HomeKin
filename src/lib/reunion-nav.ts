@@ -2,7 +2,7 @@
 //
 // The top bar and the reunion page used to keep their own lists, and they had
 // drifted: the same page was "Budget" in one and "Payments" in the other,
-// "Signups" against "Signups & Pay", and Agenda, Interest, Timeline, Planning
+// "Signups" against "Signups & Pay", and Agenda, Timeline, Planning
 // and Report were missing from the bar entirely. Everything that links to a
 // reunion section reads from here, so a section is named once.
 //
@@ -20,7 +20,6 @@ import {
   Compass,
   DollarSign,
   FileText,
-  HeartHandshake,
   LayoutGrid,
   ListChecks,
   Mail,
@@ -52,7 +51,6 @@ const SECTIONS: ReunionSection[] = [
   { path: 'photos', label: 'Photos', icon: Camera, group: 'family', committeeOnly: false },
   { path: 'map', label: 'Map', icon: MapIcon, group: 'family', committeeOnly: false },
   { path: 'surveys', label: 'Surveys', icon: ClipboardList, group: 'family', committeeOnly: false },
-  { path: 'interest', label: 'Interest', icon: HeartHandshake, group: 'family', committeeOnly: false },
 
   { path: 'planning', label: 'Planning', icon: Compass, group: 'planning', committeeOnly: true },
   { path: 'timeline', label: 'Timeline', icon: ListChecks, group: 'planning', committeeOnly: false },

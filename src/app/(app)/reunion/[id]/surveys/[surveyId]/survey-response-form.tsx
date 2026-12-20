@@ -18,8 +18,8 @@ import {
  *
  * A client component because questions can be conditional, and deciding what to
  * show has to happen as somebody types rather than on a round trip. It posts
- * controlled state through the action instead of a FormData form, the same way
- * interest-form.tsx does — which is also why there is no HTML `required` here.
+ * controlled state through the action instead of a FormData form, which is also
+ * why there is no HTML `required` here.
  *
  * The previous version put a bare `required` on every input, so a follow-up
  * question nobody was being asked still blocked the submit button, and the

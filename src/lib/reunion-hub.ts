@@ -1,7 +1,7 @@
 // What the reunion page leads with.
 //
 // The page used to open on thirteen tiles of equal weight whatever stage the
-// reunion was at, so "tell us if you can come" and "pay your deposit" were each
+// reunion was at, so "sign up for events" and "pay your deposit" were each
 // one tile among many. This picks the one thing this person is most likely here
 // to do, from the phase and the little we know about them.
 //
@@ -11,9 +11,8 @@
 // Pure, so the choice can be tested without a database.
 
 import {
-  REUNION_PHASES,
+  currentPhase,
   phaseCopy,
-  phaseIndex,
   primaryCallToAction,
   type ReunionPhase,
 } from '@/lib/reunion-phase'
@@ -35,8 +34,6 @@ export type HubHero = {
 export type HubContext = {
   phase: ReunionPhase
   canManage: boolean
-  /** Whether this member has answered the interest form. */
-  hasAnsweredInterest: boolean
   /** What this member still owes, from summarizeBalances. */
   outstanding: number
 }
@@ -45,18 +42,10 @@ function payLink(outstanding: number): HubLink {
   return { path: 'payments', label: `Pay ${formatCurrency(outstanding)} still due` }
 }
 
-function interestLink(answered: boolean): HubLink {
-  return answered
-    ? { path: 'interest', label: 'Update your answer' }
-    : { path: 'interest', label: 'Tell us if you can come' }
-}
-
 function committeePrimary(cta: ReturnType<typeof primaryCallToAction>): HubLink {
   switch (cta) {
     case 'setup':
       return { path: 'manage', label: 'Finish the details' }
-    case 'interest':
-      return { path: 'planning', label: 'See who can come' }
     case 'watch':
       return { path: 'planning', label: 'Settle the date and place' }
     case 'register':
@@ -77,14 +66,8 @@ function memberPrimary(
       // Nothing for a relative to do yet, and a button that leads nowhere
       // useful is worse than none.
       return null
-    case 'interest':
-      return interestLink(ctx.hasAnsweredInterest)
     case 'watch':
-      // The committee is choosing a date from the interest answers, so a
-      // household that has not answered can still change the outcome.
-      return ctx.hasAnsweredInterest
-        ? { path: 'chat', label: 'Join the family chat' }
-        : interestLink(false)
+      return { path: 'chat', label: 'Join the family chat' }
     case 'register':
       return ctx.outstanding > 0
         ? payLink(ctx.outstanding)
@@ -99,7 +82,7 @@ function memberPrimary(
 export function hubHero(ctx: HubContext): HubHero {
   // An unrecognised phase reads as planning everywhere else, so here too —
   // primaryCallToAction has no fallback of its own.
-  const phase = REUNION_PHASES[phaseIndex(ctx.phase)]
+  const phase = currentPhase(ctx.phase)
   const copy = phaseCopy(phase)
   const cta = primaryCallToAction(phase)
 
@@ -111,9 +94,6 @@ export function hubHero(ctx: HubContext): HubHero {
   let secondary: HubLink | null = null
   if (ctx.outstanding > 0 && phase !== 'completed' && primary?.path !== 'payments') {
     secondary = payLink(ctx.outstanding)
-  } else if (ctx.canManage && cta === 'interest' && !ctx.hasAnsweredInterest) {
-    // Committee members are family too, and their own answer counts.
-    secondary = { path: 'interest', label: 'Answer for your household' }
   }
 
   return {

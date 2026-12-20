@@ -21,9 +21,8 @@ interface BasicsStepProps {
 }
 
 export function BasicsStep({ value, onChange, onNext, onCancel }: BasicsStepProps) {
-  // No date check: the reunion is created before anyone has been asked when
-  // they can come. The date is settled on the planning dashboard once the
-  // interest answers are in.
+  // No date check: a reunion can be created before its date is known. The date
+  // is settled on the planning page.
   const canContinue = value.name.trim().length > 0 && value.year > 0
 
   function patch(partial: Partial<BasicsValue>) {
@@ -86,13 +85,13 @@ export function BasicsStep({ value, onChange, onNext, onCancel }: BasicsStepProp
           className="w-full sm:w-40"
         />
         <p className="text-xs text-muted-foreground">
-          The exact dates come later, once the family has said when they can travel.
+          You set the exact dates next, on the planning page.
         </p>
       </div>
 
       <div className="flex gap-3 pt-2">
         <Button type="button" onClick={onNext} disabled={!canContinue}>
-          Create and gather interest
+          Continue
         </Button>
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel

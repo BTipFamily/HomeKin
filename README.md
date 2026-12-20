@@ -1,7 +1,7 @@
 # HomeKin
 
 A family reunion planner: one place for the family directory, the family tree,
-the reunion itself — interest, dates, places, events, signups, money, photos,
+the reunion itself — dates, places, events, signups, money, photos,
 chat — and the guides that explain all of it.
 
 Built with Next.js (App Router), Supabase (Postgres, Auth, Storage, RLS),
@@ -279,25 +279,12 @@ Authentication → Users should show no Facebook identity left on your account.
 
 ### Planning a reunion
 - Reunion creation wizard, with a **timeline builder** and **budget estimator**.
-- **Reunion phases** — draft, interest, planning, registration, finalized,
+- **Reunion phases** — draft, planning, registration, finalized,
   completed. Advisory by design: they decide what the app leads with and
   suggests next, never what it forbids, so an organiser who has not flipped the
   status has not thereby locked a relative out of paying a deposit.
-- **Interest round** — a typed form, not a free-text survey: would you come,
-  how many adults / youth / children, which months, how long, what budget, what
-  lodging, are you willing to help. Typed because none of what follows is
-  possible over free text.
-- **Interest summary** for the committee, with the headcount as an honest
-  **range** — a "probably" eighteen months out is a guess, and counting it as a
-  yes produces a confident number a venue gets booked against.
-- **Date overlap** — families give the ranges they can travel; the committee
-  sees the best windows, who each window leaves out, and how the suggestions
-  rank.
-- **Location shortlist and voting** — the committee promotes suggestions to a
-  shortlist carrying the details that actually decide it (capacity, cost per
-  person, accessibility), and the family votes, one vote each. Two steps because
-  they answer different questions: where people want to go, and where the
-  reunion can go.
+- **Settling the date and place** — the committee shortlists places, then sets
+  the date and the place in one step. Everything else counts from it.
 - **Planning timeline** — the committee's to-do list in the months beforehand.
 
 ### Events and the weekend itself
@@ -382,7 +369,7 @@ Authentication → Users should show no Facebook identity left on your account.
   family's addresses and photographs.
 
 ### Guides
-Thirty-three in-app guides at `/guides`, in seven sections, covering every
+Thirty-two in-app guides at `/guides`, in seven sections, covering every
 feature from joining with an invite code to confirming a payment. They are
 statically imported and prerendered, so a missing or misnamed guide is a build
 error rather than a 404 nobody notices. Every guide is listed for everybody —
@@ -393,7 +380,7 @@ running it.
 ### Roles
 | Role | Can do |
 | --- | --- |
-| `member` | View the directory and family tree, answer the interest form and vote on locations, sign up for events, pay, chat, upload photos and video, answer surveys, report content, block people, close their own account |
+| `member` | View the directory and family tree, sign up for events, pay, chat, upload photos and video, answer surveys, report content, block people, close their own account |
 | `committee` | Everything above, plus manage reunions and events, run the planning and shortlist, invite members, import the directory, confirm payments, run reports, act on the moderation queue |
 | `admin` | Everything above, plus manage roles, merge and delete members, delete reunions, generate invite codes |
 
@@ -451,7 +438,7 @@ Run them in the Supabase SQL editor (or `supabase db push` if you use the CLI).
 | `023_reunion_status` | `reunions.status` — the reunion's lifecycle stage, advisory rather than gating |
 | `024_households` | `households` and `household_members`; teaches `merge_members()` about them |
 | `025_attendees` | Named attendees on a signup, backfilled from `signups.guest_names` |
-| `026_interest_responses` | Typed interest survey per reunion; teaches `merge_members()` about it |
+| `026_interest_responses` | Typed interest survey per reunion; teaches `merge_members()` about it. The app no longer uses it; the table and its answers remain |
 | `027_event_booking_modes` | Direct/group events, group price tiers, and headcount functions the signups policy would otherwise hide |
 | `028_merge_helper` | `merge_dedup_move()` — the merge dedup rule stated once instead of five times |
 | `029_interest_dates_and_places` | Date ranges, location suggestions and food preferences on the interest form |
@@ -465,6 +452,7 @@ Run them in the Supabase SQL editor (or `supabase db push` if you use the CLI).
 | `037_families` | `families` and `platform_admins`; `family_id` on every table, a restrictive family-wall policy per table, and family-aware `get_my_role`, `get_my_member_id` and `my_families` |
 | `038_family_wall_hardening` | every reference column must stay in one family; invite codes no longer readable while signed out, checked through `check_invite_code` |
 | `039_family_onboarding` | invite codes of a family that is not active yet answer `not_open`; one family in setup per organizer |
+| `043_protect_member_roles` | A member's role, login and family can no longer be changed by a direct API request; the merge helper is no longer callable from outside |
 
 If a feature's button appears but fails when clicked, an unapplied migration is
 the first thing to check — the UI does not gate on schema version.
@@ -531,7 +519,7 @@ a balance for the same event. It never touches your Supabase project.
 Unit tests cover the pure logic: the CSV and XLSX readers, import validation,
 duplicate detection, birthday parsing, kinship naming, tree layout, budget and
 timeline generation, event pricing and capacity, the payment schedule, statement
-and reminder wording, interest summarising, date overlap, agenda ordering,
+and reminder wording, agenda ordering,
 survey and moderation rules, account-deletion wording, media limits, chat
 merge/dedupe, presence bucketing and payment reconciliation.
 
@@ -578,7 +566,7 @@ src/
   content/guides/    the guide pages, one file each
   lib/               pure logic (csv, xlsx, import, merge, kinship, tree
                      layout, chat, presence, birthday, budget, timeline,
-                     agenda, interest, date overlap, pricing, payment
+                     agenda, pricing, payment
                      schedule, reconciliation, moderation, media, legal)
   lib/actions/       server actions, grouped by feature
   lib/guides/        guide registry and section metadata

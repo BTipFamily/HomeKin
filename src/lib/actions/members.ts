@@ -94,8 +94,7 @@ async function applyProfileUpdate(formData: FormData) {
         instagram: instagram || null,
         linkedin: linkedin || null,
       },
-      // A standing offer to help, separate from whether they are free for any
-      // particular reunion — that answer lives on interest_responses.
+      // A standing offer to help, not tied to any particular reunion.
       volunteer_interest: formData.get('volunteer_interest') === 'on',
       volunteer_areas: formData.getAll('volunteer_areas') as string[],
       ...geoFields,
