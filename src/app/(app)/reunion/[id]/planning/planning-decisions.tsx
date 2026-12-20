@@ -16,15 +16,6 @@ import {
   shortlistLocation,
 } from '@/lib/actions/planning'
 
-type Window = {
-  starts_on: string
-  ends_on: string
-  households: number
-  people: number
-  who: string[]
-  missing: string[]
-}
-
 type ShortlistRow = {
   id: string
   name: string
@@ -43,8 +34,6 @@ type ShortlistRow = {
  */
 export function PlanningDecisions({
   reunionId,
-  windows,
-  suggestions,
   shortlist,
   votes,
   currentStartDate,
@@ -52,8 +41,6 @@ export function PlanningDecisions({
   currentLocation,
 }: {
   reunionId: string
-  windows: Window[]
-  suggestions: { label: string; households: number; people: number }[]
   shortlist: ShortlistRow[]
   votes: Record<string, number>
   currentStartDate: string | null
@@ -81,108 +68,21 @@ export function PlanningDecisions({
     })
   }
 
-  const alreadyShortlisted = new Set(shortlist.map((s) => s.name.trim().toLowerCase()))
-
   return (
     <div className="space-y-6">
-      {/* 1. Top preferred dates */}
+      {/* Places being considered */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Top preferred dates</CardTitle>
+          <CardTitle className="text-lg">Places to consider</CardTitle>
           <CardDescription>
-            Windows the most households can cover in full. A family counts only if it can make
-            every day of it.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {windows.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Nobody has given exact dates yet — only months. Ask the family to add windows on
-              the interest form.
-            </p>
-          ) : (
-            <ul className="space-y-2">
-              {windows.map((w) => (
-                <li key={w.starts_on}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStartDate(w.starts_on)
-                      setEndDate(w.ends_on)
-                    }}
-                    className={`w-full rounded-md border p-3 text-left transition-colors ${
-                      startDate === w.starts_on && endDate === w.ends_on
-                        ? 'border-primary bg-primary/5'
-                        : 'hover:bg-muted/40'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <span className="font-medium">
-                        {formatAgendaDay(w.starts_on)} – {formatAgendaDay(w.ends_on)}
-                      </span>
-                      <span className="text-sm tabular-nums text-muted-foreground">
-                        {w.households} {w.households === 1 ? 'household' : 'households'} ·{' '}
-                        {w.people} people
-                      </span>
-                    </div>
-                    {w.missing.length > 0 && (
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Cannot make it: {w.missing.join(', ')}
-                      </p>
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* 2. Top preferred locations */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Top preferred locations</CardTitle>
-          <CardDescription>
-            What the family suggested. Shortlist the good ones and they can be voted on.
+            List the places you are weighing up, then pick the one to settle on.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
-          {suggestions.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No suggestions yet.</p>
-          ) : (
-            <ul className="space-y-1">
-              {suggestions.map((s) => (
-                <li key={s.label} className="flex items-center justify-between gap-3 text-sm">
-                  <span>
-                    {s.label}
-                    <span className="ml-2 text-xs text-muted-foreground">
-                      {s.households} {s.households === 1 ? 'household' : 'households'} · {s.people}{' '}
-                      people
-                    </span>
-                  </span>
-                  {alreadyShortlisted.has(s.label.trim().toLowerCase()) ? (
-                    <Badge variant="secondary" className="text-[11px]">
-                      Shortlisted
-                    </Badge>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={isPending}
-                      onClick={() => run(() => shortlistLocation(reunionId, { name: s.label }))}
-                    >
-                      Shortlist
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <div className="flex items-end gap-2 border-t pt-4">
+          <div className="flex items-end gap-2">
             <div className="flex-1 space-y-1">
               <Label htmlFor="new-place" className="text-xs">
-                Add a place the family did not name
+                Add a place
               </Label>
               <Input
                 id="new-place"
@@ -209,7 +109,7 @@ export function PlanningDecisions({
           {shortlist.length > 0 && (
             <div className="space-y-2 border-t pt-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Shortlist — the family votes on these
+                Shortlist
               </p>
               {shortlist.map((place) => (
                 <button
@@ -333,7 +233,7 @@ export function PlanningDecisions({
             ) : (
               <CalendarCheck className="mr-2 h-4 w-4" />
             )}
-            Settle it and start planning
+            Settle it
           </Button>
         </CardContent>
       </Card>

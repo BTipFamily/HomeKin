@@ -37,7 +37,7 @@ const FEATURES: { icon: typeof Users; tint: Tint; title: string; body: string }[
     icon: CalendarHeart,
     tint: 'clay',
     title: 'Reunions, start to finish',
-    body: "From the first 'would you come?' through dates, events and signups — each stage leads with what it needs from you.",
+    body: "From settling the date through events, signups and payments — each stage leads with what it needs from you.",
   },
   {
     icon: GitBranch,
@@ -82,7 +82,7 @@ const START_STEPS = [
   },
   {
     title: 'Plan it together',
-    body: 'Gauge interest, pick dates, post events and collect payments — all in one place.',
+    body: 'Pick dates, post events and collect payments — all in one place.',
   },
 ]
 
@@ -146,7 +146,7 @@ export default function LandingPage() {
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted-foreground">
               HomeKin holds your family&apos;s directory, its tree and every moving part of a
-              reunion: who&apos;s interested, what&apos;s happening, who&apos;s coming and who still
+              reunion: what&apos;s happening, who&apos;s coming and who still
               owes what.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-3">

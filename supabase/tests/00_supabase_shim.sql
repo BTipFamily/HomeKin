@@ -8,6 +8,15 @@ do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role; end if;
 end $$;
 
+-- Supabase's own defaults: every table, sequence and function created in
+-- public is open to anon, authenticated and service_role until a migration
+-- revokes it. Tests that check a write is refused rely on the migration's
+-- revokes, not on a grant the test forgot to make.
+grant usage on schema public to anon, authenticated, service_role;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+
 create schema if not exists auth;
 create schema if not exists storage;
 
