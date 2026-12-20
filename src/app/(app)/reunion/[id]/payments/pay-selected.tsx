@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CreditCard, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { formatCurrency } from '@/lib/utils'
@@ -31,6 +31,16 @@ export default function PaySelected({
   const [selected, setSelected] = useState<Set<string>>(() => new Set(payable.map((c) => c.id)))
   const [busy, setBusy] = useState<'selected' | 'all' | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  // Back from Stripe, some browsers show this page exactly as it was left, with
+  // the buttons still waiting for the checkout that was just abandoned.
+  useEffect(() => {
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setBusy(null)
+    }
+    window.addEventListener('pageshow', onPageShow)
+    return () => window.removeEventListener('pageshow', onPageShow)
+  }, [])
 
   const selectedTotal = useMemo(
     () => payable.filter((c) => selected.has(c.id)).reduce((s, c) => s + c.payableCents, 0),
@@ -86,6 +96,9 @@ export default function PaySelected({
               >
                 <input
                   type="checkbox"
+                  // Otherwise Back restores the old ticks on screen but not in
+                  // `selected`, and the button charges for something else.
+                  autoComplete="off"
                   className="h-6 w-6 shrink-0 accent-primary"
                   checked={canPay && selected.has(c.id)}
                   disabled={!canPay || busy !== null}

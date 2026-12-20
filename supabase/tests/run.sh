@@ -176,6 +176,11 @@ clear_kept_payments
 psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/22_protect_member_roles.sql" 2>&1 \
   | sed 's/^psql.*NOTICE:  /    /'
 
+echo "--- disputes in any order (044)"
+clear_kept_payments
+psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/23_dispute_order.sql" 2>&1 \
+  | sed 's/^psql.*NOTICE:  /    /'
+
 echo "--- ledger conversion (old balances and payments into 040's ledger)"
 dropdb --if-exists homekin_test >/dev/null 2>&1
 createdb homekin_test
