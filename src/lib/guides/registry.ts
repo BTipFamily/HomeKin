@@ -23,7 +23,6 @@ import * as readingTheFamilyTree from '@/content/guides/reading-the-family-tree'
 import * as importingMembers from '@/content/guides/importing-members'
 
 import * as creatingAReunion from '@/content/guides/creating-a-reunion'
-import * as askingTheFamily from '@/content/guides/asking-the-family'
 import * as settlingDateAndPlace from '@/content/guides/settling-date-and-place'
 import * as thePlanningTimeline from '@/content/guides/the-planning-timeline'
 import * as estimatingTheBudget from '@/content/guides/estimating-the-budget'
@@ -64,7 +63,6 @@ const MODULES: GuideModule[] = [
   importingMembers,
 
   creatingAReunion,
-  askingTheFamily,
   settlingDateAndPlace,
   thePlanningTimeline,
   estimatingTheBudget,

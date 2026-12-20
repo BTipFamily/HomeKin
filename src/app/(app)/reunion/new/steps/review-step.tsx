@@ -16,10 +16,9 @@ interface ReviewStepProps {
 /**
  * The last screen before the reunion exists.
  *
- * Short on purpose. There is little to review, because the point of creating a
- * reunion now is to have somewhere for the family to answer — the date, the
- * place and the budget are all decisions this step deliberately does not
- * pretend to have made. It used to show a budget estimate and a generated
+ * Short on purpose. There is little to review: the date, the place and the
+ * budget are all decisions this step deliberately does not pretend to have
+ * made. It used to show a budget estimate and a generated
  * timeline, both of which were computed from a start date the organiser had
  * guessed before asking anybody.
  */
@@ -41,9 +40,9 @@ export function ReviewStep({ basics, onSubmit, onBack, isPending, error }: Revie
       <div className="rounded-md border border-dashed p-4">
         <p className="text-sm font-medium">What happens next</p>
         <ol className="mt-2 space-y-1 text-sm text-muted-foreground">
-          <li>1. The family says whether they hope to come, when they can travel, and where.</li>
-          <li>2. You read the answers on the planning dashboard and settle a date and a place.</li>
-          <li>3. The budget estimator, the timeline and the events open up from there.</li>
+          <li>1. You settle a date and a place on the planning page.</li>
+          <li>2. You work out the budget, the timeline and the events from there.</li>
+          <li>3. You open registration, and the family signs up and pays.</li>
         </ol>
       </div>
 
@@ -52,7 +51,7 @@ export function ReviewStep({ basics, onSubmit, onBack, isPending, error }: Revie
       <div className="flex gap-3">
         <Button onClick={onSubmit} disabled={isPending}>
           {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          Create and start gathering interest
+          Create reunion
         </Button>
         <Button variant="outline" onClick={onBack} disabled={isPending}>
           Back

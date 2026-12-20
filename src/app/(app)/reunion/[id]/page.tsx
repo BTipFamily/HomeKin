@@ -89,15 +89,7 @@ export default async function ReunionPage({ params }: ReunionPageProps) {
   // is marked read separately, when the chat itself is opened.
   if (unreadPosts > 0) await markChannelRead(id, null, 'announcements')
 
-  // What the hero leads with: whether they have answered the interest form, and
-  // what they still owe. Both are this member's own rows, so RLS is no obstacle.
-  const { data: myInterest } = await supabase
-    .from('interest_responses')
-    .select('id')
-    .eq('reunion_id', id)
-    .eq('member_id', member.id)
-    .maybeSingle()
-
+  // What they still owe, for the hero. Their own rows, so RLS is no obstacle.
   const { data: myBalances } = await supabase
     .from('balances')
     .select('sub_event_id, amount_owed, amount_paid, status')
@@ -109,7 +101,6 @@ export default async function ReunionPage({ params }: ReunionPageProps) {
   const hero = hubHero({
     phase,
     canManage,
-    hasAnsweredInterest: Boolean(myInterest),
     outstanding,
   })
   const next = nextPhase(phase)

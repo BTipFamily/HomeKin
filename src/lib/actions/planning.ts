@@ -22,7 +22,7 @@ async function requireCommittee(): Promise<{ id: string; role: string }> {
   return member as { id: string; role: string }
 }
 
-/** Promotes a suggestion the family made into a candidate they can vote on. */
+/** Adds a place to the committee's shortlist. */
 export async function shortlistLocation(
   reunionId: string,
   location: {
@@ -55,7 +55,6 @@ export async function shortlistLocation(
 
   if (error) throw new Error(error.message)
   revalidatePath(`/reunion/${reunionId}/planning`)
-  revalidatePath(`/reunion/${reunionId}/interest`)
 }
 
 export async function removeShortlistedLocation(
@@ -69,7 +68,6 @@ export async function removeShortlistedLocation(
   if (error) throw new Error(error.message)
 
   revalidatePath(`/reunion/${reunionId}/planning`)
-  revalidatePath(`/reunion/${reunionId}/interest`)
 }
 
 /**
@@ -106,7 +104,6 @@ export async function toggleLocationVote(
   if (deleteError) throw new Error(deleteError.message)
 
   if (removed && removed.length > 0) {
-    revalidatePath(`/reunion/${reunionId}/interest`)
     revalidatePath(`/reunion/${reunionId}/planning`)
     return { voted: false }
   }
@@ -118,7 +115,6 @@ export async function toggleLocationVote(
   // 23505 is the primary key doing its job — the vote is already cast.
   if (insertError && insertError.code !== '23505') throw new Error(insertError.message)
 
-  revalidatePath(`/reunion/${reunionId}/interest`)
   revalidatePath(`/reunion/${reunionId}/planning`)
   return { voted: true }
 }
@@ -128,10 +124,10 @@ export async function toggleLocationVote(
  *
  * This is the step everything downstream waits for. The budget estimator and
  * the timeline generator both count from a start date, and events cannot be
- * priced before anyone knows where it is — so nothing after Interest is
+ * priced before anyone knows where it is — so nothing after it is
  * meaningful until this has been done once.
  *
- * The phase advances to 'planning' only from an earlier one. A committee
+ * The phase advances to 'planning' only from a draft. A committee
  * correcting the date of a reunion that is already open for registration is
  * fixing a detail, not restarting the process, and quietly winding the phase
  * backwards would hide the signup page from every member.
@@ -174,6 +170,7 @@ export async function decideDateAndPlace(
     }
   }
 
+  // 'interest' is a stage the app no longer has; older reunions may still hold it.
   const earlyPhases = ['draft', 'interest']
   const advance = earlyPhases.includes((reunion?.status as string) ?? '')
 

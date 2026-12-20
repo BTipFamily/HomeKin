@@ -9,7 +9,6 @@
 
 export type ReunionPhase =
   | 'draft'
-  | 'interest'
   | 'planning'
   | 'registration'
   | 'finalized'
@@ -18,7 +17,6 @@ export type ReunionPhase =
 /** In the order a reunion actually moves through them. */
 export const REUNION_PHASES: ReunionPhase[] = [
   'draft',
-  'interest',
   'planning',
   'registration',
   'finalized',
@@ -38,12 +36,7 @@ const COPY: Record<ReunionPhase, PhaseCopy> = {
   draft: {
     label: 'Draft',
     memberSummary: 'This reunion is still being set up.',
-    committeeSummary: 'Fill in the basics, then open it for interest.',
-  },
-  interest: {
-    label: 'Gathering interest',
-    memberSummary: 'Tell the committee whether you hope to come — nothing is fixed yet.',
-    committeeSummary: 'Collecting interest responses to size the reunion.',
+    committeeSummary: 'Fill in the basics, then start planning.',
   },
   planning: {
     label: 'Planning',
@@ -67,13 +60,23 @@ const COPY: Record<ReunionPhase, PhaseCopy> = {
   },
 }
 
+/**
+ * The stage a stored status means.
+ *
+ * Anything unrecognised is planning. That includes 'interest', a stage the app
+ * no longer has: the column still allows it, and reunions created before it was
+ * removed may still hold it.
+ */
+export function currentPhase(status: string): ReunionPhase {
+  return REUNION_PHASES.find((p) => p === status) ?? 'planning'
+}
+
 export function phaseCopy(phase: ReunionPhase): PhaseCopy {
-  return COPY[phase] ?? COPY.planning
+  return COPY[currentPhase(phase)]
 }
 
 export function phaseIndex(phase: ReunionPhase): number {
-  const index = REUNION_PHASES.indexOf(phase)
-  return index === -1 ? REUNION_PHASES.indexOf('planning') : index
+  return REUNION_PHASES.indexOf(currentPhase(phase))
 }
 
 /** True once the reunion has reached `phase` — used to decide what to lead with. */
@@ -94,12 +97,10 @@ export function nextPhase(current: ReunionPhase): ReunionPhase | null {
  */
 export function primaryCallToAction(
   phase: ReunionPhase
-): 'setup' | 'interest' | 'watch' | 'register' | 'schedule' | 'photos' {
+): 'setup' | 'watch' | 'register' | 'schedule' | 'photos' {
   switch (phase) {
     case 'draft':
       return 'setup'
-    case 'interest':
-      return 'interest'
     case 'planning':
       return 'watch'
     case 'registration':
@@ -120,8 +121,4 @@ export function primaryCallToAction(
  */
 export function shouldInviteRegistration(phase: ReunionPhase): boolean {
   return phase === 'registration' || phase === 'finalized'
-}
-
-export function shouldInviteInterest(phase: ReunionPhase): boolean {
-  return phase === 'interest'
 }

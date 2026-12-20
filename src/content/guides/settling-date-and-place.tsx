@@ -1,4 +1,3 @@
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -8,7 +7,7 @@ import type { GuideMeta } from '@/lib/guides/types'
 export const meta: GuideMeta = {
   slug: 'settling-date-and-place',
   title: 'Settling the date and place',
-  summary: "Turn the family's answers into a decision — and see who each option leaves out.",
+  summary: 'Shortlist the places you are considering, then set the date and the place.',
   section: 'planning',
   role: 'committee',
 }
@@ -17,60 +16,27 @@ export default function Guide() {
   return (
     <>
       <P>
-        The planning page reads every date window the family submitted and works out which
-        stretches the most households can cover <strong>in full</strong>. Partial overlap
-        doesn&apos;t count — a household that can only make four days of a five-day reunion is
-        counted as unable to come, because that is the truth.
+        The planning page is where the committee decides when and where the reunion happens. The
+        budget, the timeline and the events all depend on those two answers.
       </P>
       <P>
-        Members are sent to the interest form instead; this page is committee and admin only.
+        This page is for the committee and admins only. To find out what suits the family, ask in
+        chat or send a survey.
       </P>
 
       <Steps>
-        <Step n={1} title="Look at the top date windows">
+        <Step n={1} title="Shortlist the places">
           <p>
-            Each candidate window shows how many households and how many people it works for, and
-            — the part worth reading slowly — a <UI>Cannot make it</UI> list naming who it
-            excludes.
-          </p>
-          <Screen label="Planning — top preferred dates">
-            <div className="space-y-2">
-              {[
-                ['9–13 July 2027', '14 households · 46 people', 'Cannot make it: the Hills, Tom Carter'],
-                ['16–20 July 2027', '12 households · 39 people', 'Cannot make it: the Hills, Ana Ruiz, Jo Smith'],
-              ].map(([when, who, missing], i) => (
-                <div
-                  key={when}
-                  className={`rounded-lg border p-3 ${i === 0 ? 'border-primary bg-primary/5' : ''}`}
-                >
-                  <div className="flex items-center justify-between">
-                    <p className="font-medium">{when}</p>
-                    <Badge variant={i === 0 ? undefined : 'outline'} className={i === 0 ? 'border-transparent bg-primary text-primary-foreground' : ''}>
-                      {i === 0 ? 'Best fit' : `#${i + 1}`}
-                    </Badge>
-                  </div>
-                  <p className="mt-1 text-sm text-muted-foreground">{who}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{missing}</p>
-                </div>
-              ))}
-            </div>
-          </Screen>
-          <p>Clicking a window loads its dates into the decision form at the bottom.</p>
-        </Step>
-
-        <Step n={2} title="Shortlist the places">
-          <p>
-            Under the dates, every place the family suggested is ranked by how often it came up.
-            Press <UI>Shortlist</UI> on the ones worth considering, or type a place of your own
-            into the box. Shortlisted places appear in their own list with an <UI>×</UI> to remove.
+            Type each place worth considering into the box and press <UI>Add</UI>. Shortlisted
+            places appear in their own list with an <UI>×</UI> to remove.
           </p>
         </Step>
 
-        <Step n={3} title="Settle it">
+        <Step n={2} title="Settle it">
           <p>
             The form at the bottom takes a start date, an end date and one of the shortlisted
             places. Saving records the dates, recalculates the reunion&apos;s year from them, puts
-            the location on the map, and moves the reunion from gathering interest into planning.
+            the location on the map, and moves a draft reunion into planning.
           </p>
           <Screen label="Planning — settle the date and place">
             <div className="flex max-w-lg flex-wrap items-end gap-3">

@@ -10,7 +10,7 @@ import { ArrowLeft, Calendar, Users, DollarSign } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
 import { summarizeBalances } from '@/lib/balance-summary'
 import { setReunionPhase, updateReunion } from '@/lib/actions/reunions'
-import { REUNION_PHASES, phaseCopy, type ReunionPhase } from '@/lib/reunion-phase'
+import { REUNION_PHASES, currentPhase, phaseCopy } from '@/lib/reunion-phase'
 import { ActionForm } from '@/components/action-form'
 import { DeleteReunion } from './delete-reunion'
 
@@ -142,7 +142,7 @@ export default async function ManagePage({ params }: ManagePageProps) {
               <select
                 id="phase"
                 name="phase"
-                defaultValue={reunion.status}
+                defaultValue={currentPhase(reunion.status)}
                 className="flex h-10 w-full rounded-xl border border-input bg-card px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
                 {REUNION_PHASES.map((p, i) => (
@@ -152,7 +152,7 @@ export default async function ManagePage({ params }: ManagePageProps) {
                 ))}
               </select>
               <p className="text-xs text-muted-foreground">
-                Family members currently see: {phaseCopy(reunion.status as ReunionPhase).memberSummary}
+                Family members currently see: {phaseCopy(currentPhase(reunion.status)).memberSummary}
               </p>
             </div>
           </ActionForm>

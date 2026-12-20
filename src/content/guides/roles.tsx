@@ -37,7 +37,7 @@ export default function Guide() {
       <List>
         <li>Read the directory, the family tree and the map.</li>
         <li>Edit their own profile and record their own relationships.</li>
-        <li>Answer the interest form and surveys, and tick off timeline items.</li>
+        <li>Answer surveys, and tick off timeline items.</li>
         <li>Sign up for events, pay, and report payments made another way.</li>
         <li>Post in chat, upload photos, comment and like.</li>
       </List>
@@ -47,7 +47,7 @@ export default function Guide() {
       <List>
         <li>Create reunions, and edit their details and dates.</li>
         <li>Add, edit and delete events, including pricing and payment deadlines.</li>
-        <li>Read the interest summary, and settle the date and place.</li>
+        <li>Settle the date and place.</li>
         <li>Confirm reported payments and see every household&apos;s balance.</li>
         <li>Post announcements, send invitations, build surveys.</li>
         <li>Edit anyone&apos;s profile, and read everyone&apos;s dietary and health notes.</li>

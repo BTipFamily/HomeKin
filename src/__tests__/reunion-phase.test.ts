@@ -7,12 +7,12 @@
 
 import {
   REUNION_PHASES,
+  currentPhase,
   hasReached,
   nextPhase,
   phaseCopy,
   phaseIndex,
   primaryCallToAction,
-  shouldInviteInterest,
   shouldInviteRegistration,
   type ReunionPhase,
 } from '@/lib/reunion-phase'
@@ -21,7 +21,6 @@ describe('phase ordering', () => {
   it('runs in the order a reunion actually moves through', () => {
     expect(REUNION_PHASES).toEqual([
       'draft',
-      'interest',
       'planning',
       'registration',
       'finalized',
@@ -30,13 +29,13 @@ describe('phase ordering', () => {
   })
 
   it('knows what has been reached', () => {
-    expect(hasReached('registration', 'interest')).toBe(true)
+    expect(hasReached('registration', 'planning')).toBe(true)
     expect(hasReached('registration', 'registration')).toBe(true)
-    expect(hasReached('interest', 'registration')).toBe(false)
+    expect(hasReached('planning', 'registration')).toBe(false)
   })
 
   it('advances one step and stops at the end', () => {
-    expect(nextPhase('draft')).toBe('interest')
+    expect(nextPhase('draft')).toBe('planning')
     expect(nextPhase('finalized')).toBe('completed')
     expect(nextPhase('completed')).toBeNull()
   })
@@ -48,12 +47,23 @@ describe('phase ordering', () => {
     expect(phaseIndex(unknown)).toBe(REUNION_PHASES.indexOf('planning'))
     expect(phaseCopy(unknown).label).toBe('Planning')
   })
+
+  it('reads the removed interest stage as planning', () => {
+    // The column still allows it and older reunions may still hold it.
+    const stored = 'interest' as ReunionPhase
+    expect(currentPhase('interest')).toBe('planning')
+    expect(phaseCopy(stored).label).toBe('Planning')
+    expect(nextPhase(stored)).toBe('registration')
+  })
+
+  it('leaves a current stage as it is', () => {
+    for (const phase of REUNION_PHASES) expect(currentPhase(phase)).toBe(phase)
+  })
 })
 
 describe('what the app leads with', () => {
   it('points each phase at the thing someone came to do', () => {
     expect(primaryCallToAction('draft')).toBe('setup')
-    expect(primaryCallToAction('interest')).toBe('interest')
     expect(primaryCallToAction('planning')).toBe('watch')
     expect(primaryCallToAction('registration')).toBe('register')
     expect(primaryCallToAction('finalized')).toBe('schedule')
@@ -67,14 +77,8 @@ describe('what the app leads with', () => {
 
   it('does not invite registration before there is a date', () => {
     // Not the same as forbidding it — see the module comment.
-    expect(shouldInviteRegistration('interest')).toBe(false)
+    expect(shouldInviteRegistration('draft')).toBe(false)
     expect(shouldInviteRegistration('planning')).toBe(false)
-  })
-
-  it('asks for interest only while that is the question', () => {
-    expect(shouldInviteInterest('interest')).toBe(true)
-    expect(shouldInviteInterest('planning')).toBe(false)
-    expect(shouldInviteInterest('completed')).toBe(false)
   })
 
   it('gives every phase copy for both audiences', () => {

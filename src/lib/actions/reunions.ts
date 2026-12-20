@@ -99,9 +99,9 @@ async function applyReunionUpdate(reunionId: string, formData: FormData) {
 /**
  * Moving a reunion to another stage.
  *
- * Until this existed nothing moved a reunion past 'planning' — the wizard
- * starts it at 'interest' and settling a date advances it once — so everything
- * the reunion page leads with from registration onwards was unreachable.
+ * Until this existed nothing moved a reunion past 'planning', where the wizard
+ * starts it, so everything the reunion page leads with from registration
+ * onwards was unreachable.
  *
  * Any stage, forwards or back: the phase is advisory and an organiser who
  * clicked too early must be able to undo it.

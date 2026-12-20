@@ -97,8 +97,8 @@ export default function Guide() {
           Run it again as real quotes arrive, replacing estimates one at a time.
         </li>
         <li>
-          Compare the per-person figure with what people said they could comfortably spend on the
-          interest form. That comparison is the single most useful thing this tool does.
+          Compare the per-person figure with what your family can comfortably spend. That
+          comparison is the single most useful thing this tool does.
         </li>
       </List>
     </>

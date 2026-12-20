@@ -9,7 +9,7 @@ export type ReunionWizardBasics = {
   description: string
   /**
    * Its own field now, not derived from a start date. The reunion is created
-   * before anyone has been asked when they can travel, so `new Date(startDate)`
+   * before its dates are settled, so `new Date(startDate)`
    * would have produced NaN against a NOT NULL column.
    */
   year: number
@@ -48,11 +48,10 @@ export async function createReunionWithPlan(draft: ReunionWizardDraft) {
       name: basics.name,
       year,
       description: basics.description || null,
-      // No dates yet, by design. They are settled on the planning dashboard
-      // once the family has said when they can travel.
+      // No dates yet, by design. They are settled on the planning page.
       start_date: null,
       end_date: null,
-      status: 'interest',
+      status: 'planning',
       location_name: basics.hostCity || null,
       latitude: geo?.lat ?? null,
       longitude: geo?.lng ?? null,

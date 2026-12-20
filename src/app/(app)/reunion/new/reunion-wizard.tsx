@@ -7,10 +7,10 @@ import { createReunionWithPlan } from '@/lib/actions/reunion-wizard'
 import { BasicsStep, type BasicsValue } from './steps/basics-step'
 import { ReviewStep } from './steps/review-step'
 
-// Interest comes first, so the wizard stops at creating the reunion. The
-// budget estimator and the timeline builder both count from a start date and
-// cannot say anything before one exists — they now live on the reunion itself,
-// reachable once the planning dashboard has settled a date.
+// The wizard stops at creating the reunion. The budget estimator and the
+// timeline builder both count from a start date and cannot say anything before
+// one exists — they live on the reunion itself, for once the planning page has
+// settled a date.
 type Step = 'basics' | 'review'
 
 const STEP_ORDER: Step[] = ['basics', 'review']
@@ -46,9 +46,9 @@ export default function ReunionWizard() {
             hostCity: basics.hostCity.trim(),
           },
         })
-        // Straight to the interest page: the next thing to do is ask the
-        // family when they can come, not admire an empty reunion.
-        router.push(`/reunion/${reunionId}/interest`)
+        // Straight to planning: the next thing to do is settle a date and a
+        // place, not admire an empty reunion.
+        router.push(`/reunion/${reunionId}/planning`)
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Something went wrong creating the reunion.')
       }

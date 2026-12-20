@@ -9,27 +9,13 @@ import { REUNION_PHASES, type ReunionPhase } from '@/lib/reunion-phase'
 const ctx = (over: Partial<HubContext>): HubContext => ({
   phase: 'planning',
   canManage: false,
-  hasAnsweredInterest: false,
   outstanding: 0,
   ...over,
 })
 
 describe('hubHero for a family member', () => {
-  it('asks for an interest answer while interest is being gathered', () => {
-    expect(hubHero(ctx({ phase: 'interest' })).primary).toEqual({
-      path: 'interest',
-      label: 'Tell us if you can come',
-    })
-    expect(hubHero(ctx({ phase: 'interest', hasAnsweredInterest: true })).primary?.label).toBe(
-      'Update your answer'
-    )
-  })
-
-  it('still asks for an answer during planning, since it can change the date', () => {
-    expect(hubHero(ctx({ phase: 'planning' })).primary?.path).toBe('interest')
-    expect(hubHero(ctx({ phase: 'planning', hasAnsweredInterest: true })).primary?.path).toBe(
-      'chat'
-    )
+  it('points to the family chat while the committee is planning', () => {
+    expect(hubHero(ctx({ phase: 'planning' })).primary?.path).toBe('chat')
   })
 
   it('leads with the bill during registration when one is due', () => {
@@ -69,10 +55,8 @@ describe('hubHero for the committee', () => {
     }
   })
 
-  it('sends them to planning while interest comes in, and asks for their own answer', () => {
-    const hero = hubHero(ctx({ phase: 'interest', canManage: true }))
-    expect(hero.primary?.path).toBe('planning')
-    expect(hero.secondary?.path).toBe('interest')
+  it('sends them to settle the date and place while planning', () => {
+    expect(hubHero(ctx({ phase: 'planning', canManage: true })).primary?.path).toBe('planning')
   })
 
   it('uses the committee summary', () => {
@@ -84,6 +68,14 @@ it('treats an unrecognised phase as planning rather than rendering nothing', () 
   const hero = hubHero(ctx({ phase: 'archived' as ReunionPhase, canManage: true }))
   expect(hero.phaseLabel).toBe('Planning')
   expect(hero.primary?.path).toBe('planning')
+})
+
+it('treats a reunion still stored at the removed interest stage as planning', () => {
+  const stored = 'interest' as ReunionPhase
+  expect(hubHero(ctx({ phase: stored }))).toEqual(hubHero(ctx({ phase: 'planning' })))
+  expect(hubHero(ctx({ phase: stored, canManage: true }))).toEqual(
+    hubHero(ctx({ phase: 'planning', canManage: true }))
+  )
 })
 
 describe('formatDateRange', () => {
