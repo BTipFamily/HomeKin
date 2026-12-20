@@ -31,8 +31,8 @@ begin
   );
 end $$;
 
-grant usage on schema public, storage to authenticated;
-grant select, insert, update, delete on all tables in schema public to authenticated;
+-- Public tables carry Supabase's default grants (see the shim); storage is ours to open.
+grant usage on schema storage to authenticated;
 grant select, insert, update, delete on all tables in schema storage to authenticated;
 alter table storage.objects enable row level security;
 
@@ -73,9 +73,9 @@ insert into signups (sub_event_id, member_id, headcount) values
   ('17300000-0000-0000-0000-00000000000a', '17100000-0000-0000-0000-0000000000a1', 2),
   ('17300000-0000-0000-0000-00000000000b', '17100000-0000-0000-0000-0000000000b1', 5);
 
-insert into balances (member_id, reunion_id, amount_owed) values
-  ('17100000-0000-0000-0000-0000000000a1', '17200000-0000-0000-0000-00000000000a', 50),
-  ('17100000-0000-0000-0000-0000000000b1', '17200000-0000-0000-0000-00000000000b', 75);
+select test_pay(test_charge('17100000-0000-0000-0000-0000000000a1', '17200000-0000-0000-0000-00000000000a', null, 5000, 1, 'general_fund'), 5000);
+select test_pay(test_charge('17100000-0000-0000-0000-0000000000b1', '17200000-0000-0000-0000-00000000000b', null, 7500, 1, 'general_fund'), 7500);
+select payment_audit(family_id, null, 'system', 'payment', id, 'test') from payments;
 
 insert into announcements (reunion_id, title, body) values
   ('17200000-0000-0000-0000-00000000000a', 'Hello A', 'a'),
@@ -146,10 +146,11 @@ declare
   v_seen_own text[] := '{}';
 begin
   foreach v_table in array array[
-    'members', 'reunions', 'sub_events', 'signups', 'balances', 'announcements',
+    'members', 'reunions', 'sub_events', 'signups', 'charges', 'announcements',
     'invitations', 'invite_codes', 'surveys', 'survey_responses', 'photos',
     'messages', 'direct_messages', 'relationships', 'reunion_budget_estimates',
-    'reunion_timeline_items', 'payments', 'read_receipts', 'event_deadlines',
+    'reunion_timeline_items', 'payments', 'payment_allocations', 'refunds',
+    'payment_audit_log', 'read_receipts', 'event_deadlines',
     'email_sends', 'photo_comments', 'photo_likes', 'households',
     'household_members', 'attendees', 'interest_responses', 'event_price_tiers',
     'interest_date_ranges', 'member_support_needs', 'reunion_locations',
@@ -168,7 +169,8 @@ begin
 
   -- Guards against a vacuous pass (e.g. missing grants hiding everything).
   perform assert('and does see A''s own rows (' || array_to_string(v_seen_own, ', ') || ')',
-    v_seen_own @> array['members', 'reunions', 'sub_events', 'signups', 'balances',
+    v_seen_own @> array['members', 'reunions', 'sub_events', 'signups', 'charges',
+                        'payments', 'payment_allocations', 'payment_audit_log',
                         'announcements', 'photos', 'messages', 'relationships', 'invite_codes']);
 
   perform assert('get_my_role() answers for the active family',
@@ -308,11 +310,10 @@ begin
   end;
 
   begin
-    insert into balances (member_id, reunion_id, amount_owed)
-    values ('17100000-0000-0000-0000-0000000000a1', '17200000-0000-0000-0000-00000000000b', 1);
-    perform assert('a balance cannot pair a member with another family''s reunion', false);
+    perform test_charge('17100000-0000-0000-0000-0000000000a1', '17200000-0000-0000-0000-00000000000b', null, 100, 1, 'general_fund');
+    perform assert('a charge cannot pair a member with another family''s reunion', false);
   exception when check_violation then
-    perform assert('a balance cannot pair a member with another family''s reunion', true);
+    perform assert('a charge cannot pair a member with another family''s reunion', true);
   end;
 
   begin

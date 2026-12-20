@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -8,6 +9,7 @@ import { Separator } from '@/components/ui/separator'
 import { ArrowLeft, Calendar, DollarSign, Users, CheckCircle, Clock, AlertCircle } from 'lucide-react'
 import { formatDate, formatTime, formatCurrency } from '@/lib/utils'
 import { summarizeBalances } from '@/lib/balance-summary'
+import { loadBalances, type LedgerBalance } from '@/lib/ledger'
 import PayButton from './pay-button'
 import ManualPayForm from './manual-pay-form'
 
@@ -54,31 +56,42 @@ export default async function SignupsPage({ params, searchParams }: SignupsPageP
 
   const mySignups = signups?.filter((s) => reunionEventIdSet.has(s.sub_event_id)) ?? []
 
-  // Load real balances
-  const { data: balances } = await supabase
-    .from('balances')
-    .select('*')
-    .eq('member_id', member.id)
-    .eq('reunion_id', id)
+  // What this member owes, from the ledger. Each signup for a billed event has
+  // one charge; a cancelled one stays (void) only if money was paid on it.
+  const balances = await loadBalances(supabase, { memberId: member.id, reunionId: id })
+  const balanceBySignup = new Map(
+    balances.filter((b) => b.signup_id).map((b) => [b.signup_id as string, b])
+  )
 
-  const balanceBySubEvent = new Map(balances?.map((b) => [b.sub_event_id, b]) ?? [])
-
-  // From the balances, not the list prices: group discounts, guests added after
+  // From the ledger, not the list prices: group discounts, guests added after
   // paying and refunds all live there. The old figure was cost × headcount, so a
   // family that had paid in full was still shown its whole bill as "Total Owed".
-  const summary = summarizeBalances(balances ?? [])
+  const summary = summarizeBalances(balances)
 
-  const canManage = ['committee', 'admin'].includes(member.role)
+  const canManage = isCommitteeRole(member.role)
 
-  // Committee view: all balances
-  let allBalances: any[] = []
+  // Committee view: every balance in the reunion, with names.
+  let allBalances: (LedgerBalance & { memberName: string; eventName: string })[] = []
   if (canManage) {
-    const { data } = await supabase
-      .from('balances')
-      .select('*, member:member_id(id, name), sub_event:sub_event_id(id, name)')
+    const everyone = await loadBalances(supabase, { reunionId: id })
+    const memberIds = [...new Set(everyone.map((b) => b.member_id))]
+    const { data: people } = memberIds.length
+      ? await supabase.from('members').select('id, name').in('id', memberIds)
+      : { data: [] as { id: string; name: string }[] }
+    const { data: events } = await supabase
+      .from('sub_events')
+      .select('id, name')
       .eq('reunion_id', id)
-      .order('status')
-    allBalances = data ?? []
+    const nameOf = new Map((people ?? []).map((p) => [p.id as string, p.name as string]))
+    const eventOf = new Map((events ?? []).map((e) => [e.id as string, e.name as string]))
+    const order: Record<string, number> = { pending_confirmation: 0, unpaid: 1, partially_paid: 2, paid: 3 }
+    allBalances = everyone
+      .map((b) => ({
+        ...b,
+        memberName: nameOf.get(b.member_id) ?? 'Unknown',
+        eventName: b.sub_event_id ? (eventOf.get(b.sub_event_id) ?? b.description) : b.description,
+      }))
+      .sort((a, b) => order[a.status] - order[b.status] || a.memberName.localeCompare(b.memberName))
   }
 
   return (
@@ -120,7 +133,7 @@ export default async function SignupsPage({ params, searchParams }: SignupsPageP
           {mySignups.map((signup) => {
             const event = (signup as any).sub_event
             if (!event) return null
-            const balance = balanceBySubEvent.get(signup.sub_event_id)
+            const balance = balanceBySignup.get(signup.id)
             // What this signup is actually billed, discounts included. Falls back
             // to the list price only before a balance exists.
             const subtotal = balance
@@ -181,19 +194,22 @@ export default async function SignupsPage({ params, searchParams }: SignupsPageP
                           </>
                         )}
                       </p>
-                      {balance.amount_owed - balance.amount_paid > 0 && (
+                      {/* Payable, not owed-minus-paid: money already on its way
+                          (a reported payment, an open checkout) is not asked for twice. */}
+                      {balance.amount_payable > 0 && (
                         <div className="space-y-2">
-                          <PayButton balanceId={balance.id} reunionId={id} />
+                          <PayButton reunionId={id} chargeIds={[balance.id]} />
                           <ManualPayForm
-                            balanceId={balance.id}
+                            chargeIds={[balance.id]}
                             reunionId={id}
-                            outstanding={balance.amount_owed - balance.amount_paid}
+                            outstanding={balance.amount_payable}
                           />
                         </div>
                       )}
                       {balance.status === 'pending_confirmation' && (
                         <p className="text-xs text-muted-foreground">
-                          A payment you reported is waiting for the committee to confirm it.
+                          A payment is on its way: either one you reported, waiting for the
+                          treasurer to confirm it, or a bank transfer still clearing.
                         </p>
                       )}
                     </div>
@@ -251,7 +267,7 @@ export default async function SignupsPage({ params, searchParams }: SignupsPageP
                 </p>
                 {summary.awaitingConfirmation && (
                   <p className="mt-1 text-xs text-muted-foreground">
-                    A payment you reported is not counted until the committee confirms it.
+                    A payment you reported is not counted until the treasurer confirms it.
                   </p>
                 )}
                 {summary.credit > 0 && (
@@ -284,13 +300,14 @@ export default async function SignupsPage({ params, searchParams }: SignupsPageP
             <CardContent className="pt-4">
               <div className="divide-y">
                 {allBalances.map((b) => {
-                  const m = b.member
-                  const evt = b.sub_event
                   return (
                     <div key={b.id} className="flex items-center justify-between gap-3 py-3">
                       <div>
-                        <p className="text-sm font-medium">{m?.name}</p>
-                        <p className="text-xs text-muted-foreground">{evt?.name ?? 'General Fund'}</p>
+                        <p className="text-sm font-medium">{b.memberName}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {b.eventName}
+                          {b.voided && ' · cancelled'}
+                        </p>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-sm">{formatCurrency(b.amount_owed)}</span>

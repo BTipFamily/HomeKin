@@ -20,7 +20,7 @@ describe('hubHero for a family member', () => {
 
   it('leads with the bill during registration when one is due', () => {
     const hero = hubHero(ctx({ phase: 'registration', outstanding: 85 }))
-    expect(hero.primary).toEqual({ path: 'signups', label: 'Pay $85.00 still due' })
+    expect(hero.primary).toEqual({ path: 'payments', label: 'Pay $85.00 still due' })
     // Not said twice.
     expect(hero.secondary).toBeNull()
   })
@@ -32,7 +32,7 @@ describe('hubHero for a family member', () => {
   it('surfaces money owed in other phases as a secondary link', () => {
     const hero = hubHero(ctx({ phase: 'finalized', outstanding: 20 }))
     expect(hero.primary?.path).toBe('agenda')
-    expect(hero.secondary?.path).toBe('signups')
+    expect(hero.secondary?.path).toBe('payments')
   })
 
   it('stops chasing money once the reunion is over', () => {

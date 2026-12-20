@@ -43,10 +43,11 @@ insert into signups (sub_event_id, member_id, headcount, status) values
   ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000003', 1, 'confirmed'),
   ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000003', 3, 'pending');
 
--- Balances: no overlap (target owes for Picnic, source for Banquet)
-insert into balances (member_id, reunion_id, sub_event_id, amount_owed, amount_paid, status) values
-  ('10000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 50, 50, 'paid'),
-  ('10000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002', 75, 0, 'unpaid');
+-- Charges: no overlap (target owes for Picnic and has paid it, source owes for Banquet)
+select test_pay(test_charge('10000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001',
+                            '30000000-0000-0000-0000-000000000001', 5000), 5000);
+select test_charge('10000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000001',
+                   '30000000-0000-0000-0000-000000000002', 7500);
 
 -- Relationships:
 --   (a) source and target are recorded as PARTNERS of each other -> self-edge

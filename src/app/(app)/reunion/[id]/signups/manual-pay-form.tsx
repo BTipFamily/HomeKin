@@ -4,29 +4,31 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { reportManualPayment } from '@/lib/actions/balances'
-import type { PaymentMethod } from '@/types/database'
+import type { ManualPaymentMethod } from '@/types/database'
 
-const METHODS: { value: PaymentMethod; label: string }[] = [
+const METHODS: { value: ManualPaymentMethod; label: string }[] = [
   { value: 'zelle', label: 'Zelle' },
   { value: 'cashapp', label: 'Cash App' },
   { value: 'check', label: 'Check' },
+  { value: 'cash', label: 'Cash' },
   { value: 'other', label: 'Other' },
 ]
 
 interface ManualPayFormProps {
-  balanceId: string
+  /** The charges this payment is for — usually one event's. */
+  chargeIds: string[]
   reunionId: string
   /** Pre-fills the amount, which is what most people are paying. */
   outstanding: number
 }
 
 export default function ManualPayForm({
-  balanceId,
+  chargeIds,
   reunionId,
   outstanding,
 }: ManualPayFormProps) {
   const [open, setOpen] = useState(false)
-  const [method, setMethod] = useState<PaymentMethod>('zelle')
+  const [method, setMethod] = useState<ManualPaymentMethod>('zelle')
   const [amount, setAmount] = useState(outstanding.toFixed(2))
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -35,7 +37,7 @@ export default function ManualPayForm({
   if (done) {
     return (
       <p className="text-xs text-muted-foreground">
-        Reported — the committee will confirm it.
+        Reported — the treasurer will confirm it.
       </p>
     )
   }
@@ -58,7 +60,7 @@ export default function ManualPayForm({
     try {
       // The amount is reported, not assumed: part payments are normal and the
       // old form recorded no figure at all.
-      const result = await reportManualPayment(balanceId, method, Number(amount), reunionId)
+      const result = await reportManualPayment(chargeIds, method, Number(amount), reunionId)
       if (result.status === 'error') {
         // Comes back as a value now. Thrown, the overpayment message —
         // "That is more than the $40.00 outstanding" — reached the member as
@@ -80,7 +82,7 @@ export default function ManualPayForm({
       <div className="flex flex-wrap items-center gap-2">
         <select
           value={method}
-          onChange={(e) => setMethod(e.target.value as PaymentMethod)}
+          onChange={(e) => setMethod(e.target.value as ManualPaymentMethod)}
           className="h-8 rounded-xl border border-input bg-card px-2 text-xs"
         >
           {METHODS.map((m) => (

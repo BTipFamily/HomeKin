@@ -74,7 +74,7 @@ describe('guide registry', () => {
 
   it('only uses roles that exist', () => {
     for (const guide of GUIDES) {
-      if (guide.role) expect(['committee', 'admin']).toContain(guide.role)
+      if (guide.role) expect(['committee', 'treasurer', 'admin']).toContain(guide.role)
     }
   })
 })

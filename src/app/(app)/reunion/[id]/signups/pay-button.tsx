@@ -5,11 +5,12 @@ import { Button } from '@/components/ui/button'
 import { CreditCard, Loader2 } from 'lucide-react'
 
 interface PayButtonProps {
-  balanceId: string
   reunionId: string
+  /** The charges to pay. The server works out the amount; the browser never sends one. */
+  chargeIds: string[]
 }
 
-export default function PayButton({ balanceId, reunionId }: PayButtonProps) {
+export default function PayButton({ reunionId, chargeIds }: PayButtonProps) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -17,16 +18,16 @@ export default function PayButton({ balanceId, reunionId }: PayButtonProps) {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch('/api/checkout/create-session', {
+      const res = await fetch('/api/payments/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ balanceId }),
+        body: JSON.stringify({ reunionId, chargeIds }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'Failed to start checkout')
       window.location.href = data.url
-    } catch (e: any) {
-      setError(e.message)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to start checkout')
       setLoading(false)
     }
   }
@@ -48,7 +49,7 @@ export default function PayButton({ balanceId, reunionId }: PayButtonProps) {
         button would promise most visitors something they will not be shown.
       */}
       <p className="mt-1 text-xs text-muted-foreground">
-        Card, Apple Pay, Google Pay or Cash App Pay.
+        Card, Apple Pay or Google Pay.
       </p>
       {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
     </div>

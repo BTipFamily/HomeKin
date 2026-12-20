@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -8,6 +9,7 @@ import { ArrowRight, Pin, Trash2, Calendar, MapPin, Megaphone, PartyPopper } fro
 import { reunionSections, sectionHref, type ReunionSection } from '@/lib/reunion-nav'
 import { cn } from '@/lib/utils'
 import { summarizeBalances } from '@/lib/balance-summary'
+import { loadBalances } from '@/lib/ledger'
 import { formatDateRange, hubHero } from '@/lib/reunion-hub'
 import { reunionTiming, todayIso } from '@/lib/countdown'
 import {
@@ -79,7 +81,7 @@ export default async function ReunionPage({ params }: ReunionPageProps) {
     .from('members')
     .select('*', { count: 'exact', head: true })
 
-  const canManage = ['committee', 'admin'].includes(member.role)
+  const canManage = isCommitteeRole(member.role)
 
   const unread = (await getUnreadCounts())[id]
   const unreadChat = unread?.chat ?? 0
@@ -90,14 +92,10 @@ export default async function ReunionPage({ params }: ReunionPageProps) {
   if (unreadPosts > 0) await markChannelRead(id, null, 'announcements')
 
   // What they still owe, for the hero. Their own rows, so RLS is no obstacle.
-  const { data: myBalances } = await supabase
-    .from('balances')
-    .select('sub_event_id, amount_owed, amount_paid, status')
-    .eq('reunion_id', id)
-    .eq('member_id', member.id)
+  const myBalances = await loadBalances(supabase, { reunionId: id, memberId: member.id })
 
   const phase = reunion.status as ReunionPhase
-  const { outstanding } = summarizeBalances(myBalances ?? [])
+  const { outstanding } = summarizeBalances(myBalances)
   const hero = hubHero({
     phase,
     canManage,

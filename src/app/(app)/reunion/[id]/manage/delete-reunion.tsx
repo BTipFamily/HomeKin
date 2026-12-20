@@ -67,6 +67,7 @@ export function DeleteReunion({
   }
 
   const nameMatches = confirmName.trim().toLowerCase() === reunionName.trim().toLowerCase()
+  const blocked = (preview?.blockers.length ?? 0) > 0
 
   return (
     <Card className="mt-8 border-destructive/30">
@@ -99,6 +100,16 @@ export function DeleteReunion({
 
           {preview && (
             <div className="space-y-4">
+              {preview.blockers.map((message, i) => (
+                <p
+                  key={i}
+                  className="flex items-start gap-1.5 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  {message}
+                </p>
+              ))}
+
               {preview.losses.length > 0 ? (
                 <div>
                   <p className="text-sm font-medium">This will delete</p>
@@ -136,18 +147,20 @@ export function DeleteReunion({
                 </p>
               ))}
 
-              <div className="space-y-2">
-                <Label htmlFor="confirm-reunion">
-                  Type <strong>{reunionName}</strong> to confirm
-                </Label>
-                <Input
-                  id="confirm-reunion"
-                  value={confirmName}
-                  onChange={(e) => setConfirmName(e.target.value)}
-                  placeholder={reunionName}
-                  autoComplete="off"
-                />
-              </div>
+              {!blocked && (
+                <div className="space-y-2">
+                  <Label htmlFor="confirm-reunion">
+                    Type <strong>{reunionName}</strong> to confirm
+                  </Label>
+                  <Input
+                    id="confirm-reunion"
+                    value={confirmName}
+                    onChange={(e) => setConfirmName(e.target.value)}
+                    placeholder={reunionName}
+                    autoComplete="off"
+                  />
+                </div>
+              )}
             </div>
           )}
 
@@ -165,7 +178,7 @@ export function DeleteReunion({
             <Button
               variant="destructive"
               onClick={confirmDelete}
-              disabled={!preview || !nameMatches || isPending}
+              disabled={!preview || blocked || !nameMatches || isPending}
             >
               {isPending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
               Delete permanently

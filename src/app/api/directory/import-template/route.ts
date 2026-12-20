@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { createClient } from '@/lib/supabase/server'
 import { TEMPLATE_CSV } from '@/lib/member-import'
 
@@ -14,7 +15,7 @@ export async function GET() {
     .eq('auth_user_id', user.id)
     .single()
 
-  if (!member || !['committee', 'admin'].includes(member.role)) {
+  if (!member || !isCommitteeRole(member.role)) {
     return Response.json({ error: 'Committee or admin access required' }, { status: 403 })
   }
 

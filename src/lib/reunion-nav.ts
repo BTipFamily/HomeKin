@@ -45,6 +45,7 @@ const SECTIONS: ReunionSection[] = [
   { path: '', label: 'Overview', icon: LayoutGrid, group: 'family', committeeOnly: false },
   { path: 'events', label: 'Events', icon: Calendar, group: 'family', committeeOnly: false },
   { path: 'signups', label: 'Signups & Pay', icon: Users, group: 'family', committeeOnly: false },
+  { path: 'payments', label: 'My balance', icon: Wallet, group: 'family', committeeOnly: false },
   { path: 'agenda', label: 'Agenda', icon: CalendarDays, group: 'family', committeeOnly: false },
   { path: 'chat', label: 'Chat', icon: MessageCircle, group: 'family', committeeOnly: false },
   { path: 'photos', label: 'Photos', icon: Camera, group: 'family', committeeOnly: false },

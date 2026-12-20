@@ -56,6 +56,18 @@ sleep 1
 dropdb --if-exists homekin_test >/dev/null 2>&1 || true
 createdb homekin_test
 
+# Card payments are kept (migration 042): deleting a member or reunion that has
+# one is refused. Test fixtures start by clearing the previous file's rows, so
+# leftover payments are cleared first, with that one trigger off for the moment
+# it takes. It is back on before the next file runs.
+clear_kept_payments() {
+  psql -q -d homekin_test -v ON_ERROR_STOP=1 >/dev/null <<'SQL'
+alter table payments disable trigger payments_keep_card_records;
+delete from payments;
+alter table payments enable trigger payments_keep_card_records;
+SQL
+}
+
 echo "--- applying schema"
 psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/00_supabase_shim.sql"
 for f in "$ROOT"/supabase/migrations/*.sql; do
@@ -95,45 +107,88 @@ psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/07_payments_
   | sed 's/^psql.*NOTICE:  /    /'
 
 echo "--- unread counts"
+clear_kept_payments
 psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/08_unread_counts.sql" 2>&1 \
   | sed 's/^psql.*NOTICE:  /    /'
 
 echo "--- event deadlines"
+clear_kept_payments
 psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/09_event_deadlines.sql" 2>&1 \
   | sed 's/^psql.*NOTICE:  /    /'
 
 echo "--- photo comments and likes"
+clear_kept_payments
 psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/10_photo_social.sql" 2>&1 \
   | sed 's/^psql.*NOTICE:  /    /'
 
 echo "--- merge keeps payment history"
+clear_kept_payments
 psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/11_merge_payments.sql" 2>&1 \
   | sed 's/^psql.*NOTICE:  /    /'
 
 echo "--- households and attendees"
+clear_kept_payments
 psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/12_households_attendees.sql" 2>&1 \
   | sed 's/^psql.*NOTICE:  /    /'
 
 echo "--- interest responses"
+clear_kept_payments
 psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/13_interest.sql" 2>&1 \
   | sed 's/^psql.*NOTICE:  /    /'
 
 echo "--- event booking modes and price tiers"
+clear_kept_payments
 psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/14_event_modes.sql" 2>&1 \
   | sed 's/^psql.*NOTICE:  /    /'
 
 echo "--- support needs and interest dates"
+clear_kept_payments
 psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/15_support_needs.sql" 2>&1 \
   | sed 's/^psql.*NOTICE:  /    /'
 
 echo "--- webhook idempotency and refunds"
+clear_kept_payments
 psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/16_webhook_events.sql" 2>&1 \
   | sed 's/^psql.*NOTICE:  /    /'
 
 echo "--- family isolation"
+clear_kept_payments
 psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/17_family_isolation.sql" 2>&1 \
   | sed 's/^psql.*NOTICE:  /    /'
 
+echo "--- payments RLS (who can see and move money)"
+clear_kept_payments
+psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/19_payments_rls.sql" 2>&1 \
+  | sed 's/^psql.*NOTICE:  /    /'
+
+echo "--- checkout sessions and disputes (041)"
+clear_kept_payments
+psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/20_payments_checkout.sql" 2>&1 \
+  | sed 's/^psql.*NOTICE:  /    /'
+
+echo "--- card payment records are kept (042)"
+clear_kept_payments
+psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/21_keep_card_payments.sql" 2>&1 \
+  | sed 's/^psql.*NOTICE:  /    /'
+
 echo "--- roles and logins cannot be changed through the API (043)"
+clear_kept_payments
 psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/22_protect_member_roles.sql" 2>&1 \
+  | sed 's/^psql.*NOTICE:  /    /'
+
+echo "--- ledger conversion (old balances and payments into 040's ledger)"
+dropdb --if-exists homekin_test >/dev/null 2>&1
+createdb homekin_test
+psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/00_supabase_shim.sql"
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  [[ "$(basename "$f")" < "040" ]] || break
+  psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$f"
+done
+psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/18a_ledger_conversion_fixture.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  [[ "$(basename "$f")" < "040" ]] && continue
+  psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$f" >/dev/null 2>&1 \
+    || { echo "    $(basename "$f") failed on legacy data:"; psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$f" 2>&1 | tail -5; exit 1; }
+done
+psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/18b_ledger_conversion_assertions.sql" 2>&1 \
   | sed 's/^psql.*NOTICE:  /    /'

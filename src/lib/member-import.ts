@@ -57,7 +57,7 @@ const PARTNER_STATUSES: PartnerStatus[] = [
   'widowed',
   'engaged',
 ]
-const ROLES: Role[] = ['member', 'committee', 'admin']
+const ROLES: Role[] = ['member', 'committee', 'treasurer', 'admin']
 type Visibility = NonNullable<VisibilitySettings['phone']>
 const VISIBILITIES: Visibility[] = ['members', 'committee', 'none']
 

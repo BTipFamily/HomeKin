@@ -1,5 +1,7 @@
 'use server'
 
+import { isCommitteeRole } from '@/lib/roles'
+
 import { revalidatePath } from 'next/cache'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { sendBulkEmail } from '@/lib/email'
@@ -64,7 +66,7 @@ export async function createAnnouncement(
     .select('id, role, family_id')
     .eq('auth_user_id', user.id)
     .single()
-  if (!member || !['committee', 'admin'].includes(member.role)) {
+  if (!member || !isCommitteeRole(member.role)) {
     return { status: 'error', message: 'Committee or admin access required.' }
   }
 
@@ -146,7 +148,7 @@ async function applyDeleteAnnouncement(announcementId: string, reunionId: string
     .select('role')
     .eq('auth_user_id', user.id)
     .single()
-  if (!member || !['committee', 'admin'].includes(member.role)) {
+  if (!member || !isCommitteeRole(member.role)) {
     throw new Error('Committee or admin access required')
   }
 
@@ -171,7 +173,7 @@ export async function togglePinAnnouncement(announcementId: string, reunionId: s
     .select('role')
     .eq('auth_user_id', user.id)
     .single()
-  if (!member || !['committee', 'admin'].includes(member.role)) {
+  if (!member || !isCommitteeRole(member.role)) {
     throw new Error('Committee or admin access required')
   }
 

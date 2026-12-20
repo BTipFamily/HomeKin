@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -26,7 +27,7 @@ export default async function InvitationsPage({ params }: InvitationsPageProps) 
     .select('role')
     .eq('auth_user_id', user.id)
     .single()
-  if (!member || !['committee', 'admin'].includes(member.role)) {
+  if (!member || !isCommitteeRole(member.role)) {
     redirect(`/reunion/${id}`)
   }
 

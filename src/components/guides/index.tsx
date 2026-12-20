@@ -146,17 +146,23 @@ export function GuideNote({
  * how the committee settles a date is useful even if you can't do it — so this
  * explains an absent button rather than hiding the page.
  */
-export function RequiresRole({ role }: { role: 'committee' | 'admin' }) {
+export function RequiresRole({ role }: { role: 'committee' | 'treasurer' | 'admin' }) {
   return (
     <Badge
       className={cn(
         'border-transparent',
         role === 'admin'
           ? 'bg-primary text-primary-foreground'
-          : 'bg-violet-600 text-white dark:bg-violet-400 dark:text-violet-950'
+          : role === 'treasurer'
+            ? 'bg-teal-600 text-white dark:bg-teal-400 dark:text-teal-950'
+            : 'bg-violet-600 text-white dark:bg-violet-400 dark:text-violet-950'
       )}
     >
-      {role === 'admin' ? 'Admin only' : 'Committee or admin'}
+      {role === 'admin'
+        ? 'Admin only'
+        : role === 'treasurer'
+          ? 'Treasurer or admin'
+          : 'Committee or admin'}
     </Badge>
   )
 }

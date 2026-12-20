@@ -1,0 +1,27 @@
+#!/bin/sh
+# Refuses a commit that adds a live Stripe secret key, restricted key or
+# webhook signing secret. Placeholders such as `whsec_...` or `sk_live_…` in
+# docs pass: a real key is a long run of letters and digits after the prefix.
+#
+# Installed by `npm install` (the "prepare" script points core.hooksPath here).
+
+pattern='(sk_live|rk_live|whsec)_[A-Za-z0-9]{16,}'
+
+files=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$files" ] && exit 0
+
+found=0
+for file in $files; do
+  if git diff --cached --no-color -U0 -- "$file" | grep '^+' | grep -v '^+++' | grep -Eq "$pattern"; then
+    # Names the file only. Printing the line would put the key in the
+    # terminal scrollback, and in CI logs if this ever runs there.
+    echo "pre-commit: $file adds what looks like a Stripe secret (sk_live_, rk_live_ or whsec_)." >&2
+    found=1
+  fi
+done
+
+if [ "$found" -ne 0 ]; then
+  echo "Move it to .env.local (git-ignored) or Vercel's environment variables, then unstage it." >&2
+  exit 1
+fi
+exit 0

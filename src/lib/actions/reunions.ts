@@ -1,5 +1,7 @@
 'use server'
 
+import { isCommitteeRole } from '@/lib/roles'
+
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
@@ -19,7 +21,7 @@ export async function createReunion(formData: FormData) {
     .select('id, role')
     .eq('auth_user_id', user.id)
     .single()
-  if (!member || !['committee', 'admin'].includes(member.role)) {
+  if (!member || !isCommitteeRole(member.role)) {
     throw new Error('Committee or admin access required')
   }
 
@@ -134,7 +136,7 @@ export async function setReunionPhase(
       .select('role')
       .eq('auth_user_id', user.id)
       .single()
-    if (!member || !['committee', 'admin'].includes(member.role)) {
+    if (!member || !isCommitteeRole(member.role)) {
       throw new Error('Only the committee can change the stage of a reunion.')
     }
 

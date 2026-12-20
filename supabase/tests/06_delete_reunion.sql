@@ -33,9 +33,10 @@ insert into signups (sub_event_id, member_id, headcount) values
   ('34000000-0000-0000-0000-000000000002', '14000000-0000-0000-0000-000000000002', 1),
   ('34000000-0000-0000-0000-000000000003', '14000000-0000-0000-0000-000000000002', 3);
 
-insert into balances (member_id, reunion_id, sub_event_id, amount_owed, amount_paid, status) values
-  ('14000000-0000-0000-0000-000000000002', '24000000-0000-0000-0000-000000000001', '34000000-0000-0000-0000-000000000001', 100, 60, 'partially_paid'),
-  ('14000000-0000-0000-0000-000000000002', '24000000-0000-0000-0000-000000000002', '34000000-0000-0000-0000-000000000003', 50, 50, 'paid');
+select test_pay(test_charge('14000000-0000-0000-0000-000000000002', '24000000-0000-0000-0000-000000000001',
+                            '34000000-0000-0000-0000-000000000001', 10000, 2), 6000);
+select test_pay(test_charge('14000000-0000-0000-0000-000000000002', '24000000-0000-0000-0000-000000000002',
+                            '34000000-0000-0000-0000-000000000003', 5000), 5000);
 
 insert into announcements (reunion_id, title, body) values
   ('24000000-0000-0000-0000-000000000001', 'Hi', 'Body');
@@ -109,7 +110,7 @@ begin
   perform assert('report names the reunion', r ->> 'deleted_name' = 'Doomed Reunion');
   perform assert('report counts sub-events', (r ->> 'sub_events')::int = 2);
   perform assert('report counts signups across its events', (r ->> 'signups')::int = 2);
-  perform assert('report counts balances', (r ->> 'balances')::int = 1);
+  perform assert('report counts charges', (r ->> 'balances')::int = 1);
   perform assert('report surfaces money paid', (r ->> 'amount_paid')::numeric = 60);
   perform assert('report surfaces money owed', (r ->> 'amount_owed')::numeric = 100);
   perform assert('report counts announcements', (r ->> 'announcements')::int = 1);
@@ -141,8 +142,10 @@ begin
   perform assert('signups on those sub-events cascaded',
     not exists (select 1 from signups where sub_event_id in
       ('34000000-0000-0000-0000-000000000001','34000000-0000-0000-0000-000000000002')));
-  perform assert('its balances cascaded',
-    not exists (select 1 from balances where reunion_id = '24000000-0000-0000-0000-000000000001'));
+  perform assert('its charges cascaded',
+    not exists (select 1 from charges where reunion_id = '24000000-0000-0000-0000-000000000001'));
+  perform assert('its payments cascaded',
+    not exists (select 1 from payments where reunion_id = '24000000-0000-0000-0000-000000000001'));
   perform assert('its announcements cascaded',
     not exists (select 1 from announcements where reunion_id = '24000000-0000-0000-0000-000000000001'));
   perform assert('its surveys cascaded',
@@ -175,8 +178,9 @@ begin
     exists (select 1 from sub_events where id = '34000000-0000-0000-0000-000000000003'));
   perform assert('the other reunion keeps its signup',
     exists (select 1 from signups where sub_event_id = '34000000-0000-0000-0000-000000000003'));
-  perform assert('the other reunion keeps its balance',
-    exists (select 1 from balances where reunion_id = '24000000-0000-0000-0000-000000000002'));
+  perform assert('the other reunion keeps its charge and payment',
+    exists (select 1 from charges where reunion_id = '24000000-0000-0000-0000-000000000002')
+    and exists (select 1 from payments where reunion_id = '24000000-0000-0000-0000-000000000002'));
   perform assert('the other reunion keeps its photo',
     exists (select 1 from photos where id = '54000000-0000-0000-0000-000000000003'));
 end $$;

@@ -57,3 +57,36 @@ $$;
 create extension if not exists pgcrypto;
 alter table storage.buckets add column if not exists file_size_limit bigint;
 alter table storage.buckets add column if not exists allowed_mime_types text[];
+
+-- Test-only helpers for the 040 ledger. Bodies resolve at call time, so they
+-- can be defined before the tables they use exist.
+
+-- A charge, the way the app's own writes would make one.
+create or replace function test_charge(
+  p_payer uuid, p_reunion uuid, p_sub_event uuid, p_cents bigint,
+  p_quantity integer default 1, p_kind text default 'event', p_id uuid default null
+) returns uuid language plpgsql as $$
+declare v_id uuid;
+begin
+  insert into charges (id, reunion_id, payer_member_id, kind, sub_event_id, description, quantity, unit_amount_cents)
+  values (coalesce(p_id, gen_random_uuid()), p_reunion, p_payer, p_kind, p_sub_event,
+          coalesce((select name from sub_events where id = p_sub_event), 'General fund'),
+          p_quantity, p_cents / p_quantity)
+  returning id into v_id;
+  return v_id;
+end $$;
+
+-- A payment against one charge, with its allocation, in one statement (the
+-- allocation total is checked at commit).
+create or replace function test_pay(
+  p_charge uuid, p_cents bigint, p_method text default 'zelle', p_status text default 'succeeded'
+) returns uuid language plpgsql as $$
+declare v_id uuid; c record;
+begin
+  select * into c from charges where id = p_charge;
+  insert into payments (reunion_id, payer_member_id, method, amount_cents, status, created_by, paid_at)
+  values (c.reunion_id, c.payer_member_id, p_method, p_cents, p_status, c.payer_member_id, now())
+  returning id into v_id;
+  insert into payment_allocations (payment_id, charge_id, amount_cents) values (v_id, p_charge, p_cents);
+  return v_id;
+end $$;

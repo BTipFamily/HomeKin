@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -65,7 +66,7 @@ export default async function EditProfilePage({ params, searchParams }: EditProf
   // Only own profile or admin/committee can edit
   const canEdit =
     currentMember?.id === member.id ||
-    ['committee', 'admin'].includes(currentMember?.role ?? '')
+    isCommitteeRole(currentMember?.role ?? '')
   if (!canEdit) redirect(`/directory/${id}`)
 
   const { data: relationshipRows } = await supabase

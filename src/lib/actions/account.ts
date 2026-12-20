@@ -2,6 +2,8 @@
 
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import type { AccountDeletionPreview, AccountDeletionResult } from '@/lib/account'
+import { loadBalances, sumBalances } from '@/lib/ledger'
+import { accountBlocker, keptCardPaymentCount } from '@/lib/payments/kept-records'
 
 /**
  * Leaving.
@@ -82,14 +84,10 @@ export async function previewMyAccountDeletion(): Promise<AccountDeletionPreview
     .select('id')
     .or(`member_id.eq.${member.id},related_member_id.eq.${member.id}`)
 
-  const { data: balanceRows } = await supabase
-    .from('balances')
-    .select('amount_owed, amount_paid')
-    .eq('member_id', member.id)
-
-  const balances = (balanceRows ?? []) as { amount_owed: number; amount_paid: number }[]
-  const amountOwed = balances.reduce((sum, b) => sum + Number(b.amount_owed ?? 0), 0)
-  const amountPaid = balances.reduce((sum, b) => sum + Number(b.amount_paid ?? 0), 0)
+  // Every charge, void ones included: a cancelled signup with money on it
+  // is still money the delete would erase.
+  const balances = await loadBalances(supabase, { memberId: member.id, hideEmptyVoids: false })
+  const { owed: amountOwed, paid: amountPaid } = sumBalances(balances)
 
   // Everything above is counted in the active family only. delete_my_account
   // removes the login's profile in every family, so name the others too.
@@ -111,6 +109,9 @@ export async function previewMyAccountDeletion(): Promise<AccountDeletionPreview
         'You are the only admin. Make somebody else an admin first — otherwise deleting your account would leave the family with a directory nobody can manage.'
     }
   }
+  // Card payment records are kept (migration 042). Counted in the active family
+  // through RLS; a card payment in another family is refused by the database.
+  blocker ??= accountBlocker(await keptCardPaymentCount(supabase, { memberId: member.id }))
 
   return {
     ok: true,
@@ -118,7 +119,7 @@ export async function previewMyAccountDeletion(): Promise<AccountDeletionPreview
     email: member.email,
     losses: [
       { label: 'Event signups', count: signups },
-      { label: 'Balance records', count: balances.length },
+      { label: 'Charges', count: balances.length },
       { label: 'Family relationships', count: relationships?.length ?? 0 },
       { label: 'Survey responses', count: surveyResponses },
       { label: 'Invitations', count: invitations },

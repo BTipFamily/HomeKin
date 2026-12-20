@@ -142,9 +142,8 @@ end $$;
 -- email_sends: the promise not to email people twice
 -- ============================================================
 
-insert into balances (id, member_id, reunion_id, sub_event_id, amount_owed, amount_paid) values
-  ('57000000-0000-0000-0000-000000000001', '17000000-0000-0000-0000-000000000002',
-   '27000000-0000-0000-0000-000000000001', '37000000-0000-0000-0000-000000000001', 200, 0);
+select test_charge('17000000-0000-0000-0000-000000000002', '27000000-0000-0000-0000-000000000001',
+                   '37000000-0000-0000-0000-000000000001', 20000, 1, 'event', '57000000-0000-0000-0000-000000000001');
 
 do $$
 begin
@@ -191,10 +190,16 @@ begin
 end $$;
 
 -- ---- receipts are once per payment ----
+-- Cash, not card: card payments are kept (042), and this member is deleted below.
 
-insert into payments (id, balance_id, member_id, reunion_id, amount, method) values
-  ('67000000-0000-0000-0000-000000000001', '57000000-0000-0000-0000-000000000001',
-   '17000000-0000-0000-0000-000000000002', '27000000-0000-0000-0000-000000000001', 50, 'stripe');
+do $$
+begin
+  insert into payments (id, reunion_id, payer_member_id, method, amount_cents, status, created_by) values
+    ('67000000-0000-0000-0000-000000000001', '27000000-0000-0000-0000-000000000001',
+     '17000000-0000-0000-0000-000000000002', 'cash', 5000, 'succeeded', '17000000-0000-0000-0000-000000000002');
+  insert into payment_allocations (payment_id, charge_id, amount_cents) values
+    ('67000000-0000-0000-0000-000000000001', '57000000-0000-0000-0000-000000000001', 5000);
+end $$;
 
 do $$
 begin

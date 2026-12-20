@@ -70,10 +70,11 @@ begin
   end;
 end $$;
 
--- ---- 5. overlapping balances stop the merge, and nothing is written ----
-insert into balances (member_id, reunion_id, sub_event_id, amount_owed, amount_paid, status) values
-  ('11000000-0000-0000-0000-000000000003', '21000000-0000-0000-0000-000000000001', '31000000-0000-0000-0000-000000000001', 40, 0, 'unpaid'),
-  ('11000000-0000-0000-0000-000000000004', '21000000-0000-0000-0000-000000000001', '31000000-0000-0000-0000-000000000001', 40, 40, 'paid');
+-- ---- 5. overlapping charges stop the merge, and nothing is written ----
+select test_charge('11000000-0000-0000-0000-000000000003', '21000000-0000-0000-0000-000000000001',
+                   '31000000-0000-0000-0000-000000000001', 4000);
+select test_pay(test_charge('11000000-0000-0000-0000-000000000004', '21000000-0000-0000-0000-000000000001',
+                            '31000000-0000-0000-0000-000000000001', 4000), 4000);
 insert into signups (sub_event_id, member_id, headcount) values
   ('31000000-0000-0000-0000-000000000001', '11000000-0000-0000-0000-000000000003', 1);
 
@@ -82,10 +83,10 @@ declare v_msg text;
 begin
   begin
     perform merge_members('11000000-0000-0000-0000-000000000003', '11000000-0000-0000-0000-000000000004');
-    perform assert('overlapping balances stop the merge', false);
+    perform assert('overlapping charges stop the merge', false);
   exception when unique_violation then
     get stacked diagnostics v_msg = message_text;
-    perform assert('overlapping balances stop the merge', true);
+    perform assert('overlapping charges stop the merge', true);
     perform assert('refusal names the sub-event', v_msg like '%Dinner%');
   end;
 
@@ -100,7 +101,9 @@ begin
 end $$;
 
 -- ---- 6. both sides holding a login is reported, not silently swallowed ----
-delete from balances where member_id in
+delete from payments where payer_member_id in
+  ('11000000-0000-0000-0000-000000000003','11000000-0000-0000-0000-000000000004');
+delete from charges where payer_member_id in
   ('11000000-0000-0000-0000-000000000003','11000000-0000-0000-0000-000000000004');
 update members set auth_user_id = null where id = '11000000-0000-0000-0000-000000000002';
 update members set auth_user_id = '00000000-0000-0000-0000-0000000000b2'

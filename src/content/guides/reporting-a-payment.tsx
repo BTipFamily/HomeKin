@@ -31,7 +31,7 @@ export default function Guide() {
 
         <Step n={2} title="Say how, and how much">
           <p>
-            Pick <UI>Zelle</UI>, <UI>Cash App</UI>, <UI>Check</UI> or <UI>Other</UI>, and give the
+            Pick <UI>Zelle</UI>, <UI>Cash App</UI>, <UI>Check</UI>, <UI>Cash</UI> or <UI>Other</UI>, and give the
             amount. It is pre-filled with what is outstanding, so if you paid it all you can leave
             it alone.
           </p>
@@ -55,16 +55,15 @@ export default function Guide() {
           </Screen>
           <p>
             Report what you <em>actually sent</em>. If you paid half, enter half — a partial
-            report is far more useful to the committee than a rounded-up guess.
+            report is far more useful to the treasurer than a rounded-up guess.
           </p>
         </Step>
 
         <Step n={3} title="Wait for it to be confirmed">
           <p>
             Your status becomes <Badge variant="outline">Pending</Badge> and the page says
-            &quot;Reported — the committee will confirm it.&quot; Somebody on the committee checks
-            it against the account and confirms, at which point it counts as paid and you are
-            emailed a receipt.
+            &quot;Reported — the treasurer will confirm it.&quot; The treasurer checks it against the
+            account and confirms, at which point it counts as paid and you are emailed a receipt.
           </p>
         </Step>
       </Steps>
@@ -72,14 +71,14 @@ export default function Guide() {
       <GuideNote title="Reporting is a claim, not a payment">
         <p>
           Anyone can type any number into this form, which is why it does not settle your balance
-          on its own. It is a message to the committee saying &quot;look for this&quot;. Until
+          on its own. It is a message to the treasurer saying &quot;look for this&quot;. Until
           somebody confirms it, the money is still counted as outstanding.
         </p>
       </GuideNote>
 
       <H2>If it stays pending</H2>
       <P>
-        Committee members are volunteers, so a day or two is normal. Longer than that, mention it
+        Treasurers are volunteers, so a day or two is normal. Longer than that, mention it
         in chat — the most common causes are a transfer that arrived without a name attached, or an
         amount that doesn&apos;t match anything they were expecting. Telling them the date you sent
         it usually resolves it in one message.
@@ -87,17 +86,17 @@ export default function Guide() {
 
       <H2>If it was never received</H2>
       <P>
-        The committee can delete a reported payment that never arrived, which puts the amount back
-        onto your balance. That is not an accusation — transfers do fail — but it does mean the
+        The treasurer can mark a reported payment as never arrived, which puts the amount back onto
+        your balance. That is not an accusation — transfers do fail — but it does mean the
         money needs sending again.
       </P>
 
-      <H2>What the committee sees</H2>
+      <H2>What the treasurer sees</H2>
       <List>
         <li>Your report appears in an <UI>Awaiting Confirmation</UI> queue on the Payments page.</li>
         <li>They see the method, the amount, and who reported it.</li>
         <li>
-          They press <UI>Confirm</UI>, or remove it with &quot;This payment never arrived&quot;.
+          They press <UI>Confirm</UI>, or mark it as never arrived.
         </li>
       </List>
     </>

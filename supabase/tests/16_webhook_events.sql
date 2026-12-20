@@ -20,10 +20,6 @@ insert into reunions (id, name, year) values ('26000000-0000-0000-0000-000000000
 insert into sub_events (id, reunion_id, name, date, cost_per_person) values
   ('36000000-0000-0000-0000-000000000001', '26000000-0000-0000-0000-000000000001', 'Banquet', '2026-08-01', 50);
 
-insert into balances (id, member_id, reunion_id, sub_event_id, amount_owed, amount_paid) values
-  ('46000000-0000-0000-0000-000000000001', '16000000-0000-0000-0000-000000000002',
-   '26000000-0000-0000-0000-000000000001', '36000000-0000-0000-0000-000000000001', 100, 0);
-
 -- ---- claiming an event ----
 
 do $$
@@ -112,69 +108,25 @@ begin
     not claim_webhook_event('evt_1', 'checkout.session.completed'));
 end $$;
 
--- ---- refunds in the ledger ----
+-- ---- attempts and livemode (040) ----
+-- Refunds themselves are covered by 19_payments_ledger.sql.
 
 do $$
-declare v_err text;
 begin
-  insert into payments (balance_id, member_id, reunion_id, amount, method, stripe_session_id, stripe_payment_intent_id)
-  values ('46000000-0000-0000-0000-000000000001', '16000000-0000-0000-0000-000000000002',
-          '26000000-0000-0000-0000-000000000001', 100, 'stripe', 'cs_test_refund', 'pi_test_refund');
-
-  perform assert('the card payment settles the balance',
-    (select status from balances where id = '46000000-0000-0000-0000-000000000001') = 'paid');
-
-  insert into payments (balance_id, member_id, reunion_id, amount, method, stripe_refund_id, stripe_payment_intent_id)
-  values ('46000000-0000-0000-0000-000000000001', '16000000-0000-0000-0000-000000000002',
-          '26000000-0000-0000-0000-000000000001', -40, 'stripe', 're_test_1', 'pi_test_refund');
-
-  perform assert('a refund reduces amount_paid through the same trigger',
-    (select amount_paid from balances where id = '46000000-0000-0000-0000-000000000001') = 60);
-  perform assert('and the balance goes back to partially paid',
-    (select status from balances where id = '46000000-0000-0000-0000-000000000001') = 'partially_paid');
-
-  -- The guarantee that makes the refund handler safe to replay: the same Stripe
-  -- refund object cannot be credited twice, whatever the handler does.
-  begin
-    insert into payments (balance_id, member_id, reunion_id, amount, method, stripe_refund_id)
-    values ('46000000-0000-0000-0000-000000000001', '16000000-0000-0000-0000-000000000002',
-            '26000000-0000-0000-0000-000000000001', -40, 'stripe', 're_test_1');
-    perform assert('a redelivered refund is rejected', false);
-  exception when unique_violation then
-    perform assert('a redelivered refund is rejected', true);
-  end;
-
-  perform assert('and did not move the balance',
-    (select amount_paid from balances where id = '46000000-0000-0000-0000-000000000001') = 60);
-
-  -- A second, genuinely different refund is a second row.
-  insert into payments (balance_id, member_id, reunion_id, amount, method, stripe_refund_id, stripe_payment_intent_id)
-  values ('46000000-0000-0000-0000-000000000001', '16000000-0000-0000-0000-000000000002',
-          '26000000-0000-0000-0000-000000000001', -60, 'stripe', 're_test_2', 'pi_test_refund');
-
-  perform assert('a second partial refund clears the rest',
-    (select amount_paid from balances where id = '46000000-0000-0000-0000-000000000001') = 0);
-
-  -- A refund that reads as a payment would inflate the balance it is meant to
-  -- reduce, so the sign is not left to whoever writes the row.
-  begin
-    insert into payments (balance_id, member_id, reunion_id, amount, method, stripe_refund_id)
-    values ('46000000-0000-0000-0000-000000000001', '16000000-0000-0000-0000-000000000002',
-            '26000000-0000-0000-0000-000000000001', 40, 'stripe', 're_positive');
-    perform assert('a positive refund row is rejected', false);
-  exception when check_violation then
-    perform assert('a positive refund row is rejected', true);
-  end;
-
-  -- Manual refunds carry no Stripe id, and there can be any number of them.
-  insert into payments (balance_id, member_id, reunion_id, amount, method) values
-    ('46000000-0000-0000-0000-000000000001', '16000000-0000-0000-0000-000000000002',
-     '26000000-0000-0000-0000-000000000001', -1, 'check'),
-    ('46000000-0000-0000-0000-000000000001', '16000000-0000-0000-0000-000000000002',
-     '26000000-0000-0000-0000-000000000001', -1, 'check');
-
-  perform assert('manual refunds are not constrained by the Stripe refund id',
-    (select count(*) from payments where stripe_refund_id is null and amount < 0) = 2);
+  perform assert('a livemode event claims', claim_webhook_event('evt_live', 'charge.refunded', true));
+  perform assert('and records its mode',
+    (select livemode from webhook_events where stripe_event_id = 'evt_live'));
+  perform assert('the first claim is attempt 1',
+    (select attempts from webhook_events where stripe_event_id = 'evt_live') = 1);
+  perform complete_webhook_event('evt_live', 'boom');
+  perform assert('a failed attempt can be reclaimed',
+    claim_webhook_event('evt_live', 'charge.refunded', true));
+  perform assert('and counts as attempt 2',
+    (select attempts from webhook_events where stripe_event_id = 'evt_live') = 2);
+  perform complete_webhook_event('evt_live', null, 'ignored');
+  perform assert('an event can finish as ignored',
+    (select outcome = 'ignored' and processed_at is not null and error is null
+     from webhook_events where stripe_event_id = 'evt_live'));
 end $$;
 
 -- ---- the endpoint owns this table ----
@@ -191,11 +143,11 @@ begin
   -- look like a replay, and the payment would never be recorded. Not something
   -- a signed-in member gets to do.
   perform assert('a signed-in member cannot claim a webhook event',
-    not has_function_privilege('authenticated', 'claim_webhook_event(text, text)', 'execute'));
+    not has_function_privilege('authenticated', 'claim_webhook_event(text, text, boolean)', 'execute'));
   perform assert('nor close one out',
-    not has_function_privilege('authenticated', 'complete_webhook_event(text, text)', 'execute'));
+    not has_function_privilege('authenticated', 'complete_webhook_event(text, text, text)', 'execute'));
   perform assert('nor can a signed-out visitor',
-    not has_function_privilege('anon', 'claim_webhook_event(text, text)', 'execute'));
+    not has_function_privilege('anon', 'claim_webhook_event(text, text, boolean)', 'execute'));
   perform assert('the webhook endpoint still can',
-    has_function_privilege('service_role', 'claim_webhook_event(text, text)', 'execute'));
+    has_function_privilege('service_role', 'claim_webhook_event(text, text, boolean)', 'execute'));
 end $$;

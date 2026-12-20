@@ -2,6 +2,8 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
+import { loadBalances, sumBalances } from '@/lib/ledger'
+import { keptCardPaymentCount, memberBlocker } from '@/lib/payments/kept-records'
 
 /** RLS scopes the lookup to the caller's row in the active family. */
 async function requireAdmin(): Promise<{ id: string; familyId: string }> {
@@ -88,18 +90,21 @@ export async function previewMemberDeletion(memberId: string): Promise<DeletionP
     countFor('relationships', 'related_member_id'),
   ])
 
-  const { data: balanceRows } = await service
-    .from('balances')
-    .select('amount_owed, amount_paid')
-    .eq('member_id', memberId)
+  // Every charge, void ones included: a cancelled signup with money on it
+  // is still money the delete would erase.
+  const balances = await loadBalances(service, {
+    familyId: actor.familyId,
+    memberId,
+    hideEmptyVoids: false,
+  })
+  const { owed: amountOwed, paid: amountPaid } = sumBalances(balances)
 
-  const balances = (balanceRows ?? []) as { amount_owed: number; amount_paid: number }[]
-  const amountOwed = balances.reduce((sum, b) => sum + Number(b.amount_owed ?? 0), 0)
-  const amountPaid = balances.reduce((sum, b) => sum + Number(b.amount_paid ?? 0), 0)
+  // The member was checked against the caller's family above.
+  const cardBlocker = memberBlocker(await keptCardPaymentCount(service, { memberId }))
 
   const losses = [
     { label: 'Event signups', count: signups },
-    { label: 'Balance records', count: balances.length },
+    { label: 'Charges', count: balances.length },
     { label: 'Family relationships', count: relOut + relIn },
     { label: 'Survey responses', count: surveyResponses },
     { label: 'Invitations', count: invitations },
@@ -111,7 +116,8 @@ export async function previewMemberDeletion(memberId: string): Promise<DeletionP
   if (member.id === actor.id) {
     blockers.push('You cannot delete your own profile.')
   }
-  if (amountPaid > 0) {
+  if (cardBlocker) blockers.push(cardBlocker)
+  if (amountPaid > 0 && !cardBlocker) {
     warnings.push(
       `This person has $${amountPaid.toFixed(2)} recorded as paid. Deleting them destroys that payment record — reconcile it against Stripe first if you need the history.`
     )
@@ -194,7 +200,7 @@ export async function deleteMember(
 
   const losses = [
     { label: 'Event signups', count: Number(report.signups ?? 0) },
-    { label: 'Balance records', count: Number(report.balances ?? 0) },
+    { label: 'Charges', count: Number(report.balances ?? 0) },
     { label: 'Family relationships', count: Number(report.relationships ?? 0) },
     { label: 'Survey responses', count: Number(report.survey_responses ?? 0) },
     { label: 'Invitations', count: Number(report.invitations ?? 0) },

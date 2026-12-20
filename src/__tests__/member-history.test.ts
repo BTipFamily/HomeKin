@@ -123,7 +123,7 @@ describe('buildMemberHistory', () => {
   test('attaches payments to the right entry, newest first', () => {
     const payments: HistoryPayment[] = [
       { id: 'p1', balance_id: 'b1', amount: 40, method: 'zelle', status: 'confirmed', paid_at: '2026-06-01T00:00:00Z', note: null },
-      { id: 'p2', balance_id: 'b1', amount: 60, method: 'stripe', status: 'confirmed', paid_at: '2026-07-01T00:00:00Z', note: null },
+      { id: 'p2', balance_id: 'b1', amount: 60, method: 'stripe_card', status: 'confirmed', paid_at: '2026-07-01T00:00:00Z', note: null },
       { id: 'p3', balance_id: 'bX', amount: 10, method: 'check', status: 'confirmed', paid_at: '2026-07-02T00:00:00Z', note: null },
     ]
     const entries = build({ balances: [paidPicnic], payments })
@@ -223,7 +223,7 @@ describe('toReportCsv', () => {
     const withRefund = build({
       balances: [{ id: 'b1', sub_event_id: 'e1', reunion_id: 'r1', amount_owed: 100, amount_paid: 40, status: 'partially_paid' }],
       payments: [
-        { id: 'p1', balance_id: 'b1', amount: -10, method: 'stripe', status: 'confirmed', paid_at: '2026-06-02T00:00:00Z', note: null },
+        { id: 'p1', balance_id: 'b1', amount: -10, method: 'stripe_card', status: 'confirmed', paid_at: '2026-06-02T00:00:00Z', note: null },
         { id: 'p2', balance_id: 'b1', amount: 50, method: 'check', status: 'pending', paid_at: '2026-06-01T00:00:00Z', note: null },
       ],
     }).map((e) => ({
@@ -251,5 +251,23 @@ describe('toReportCsv', () => {
 
   test('an empty report still has a header row', () => {
     expect(parseCsv(toReportCsv([]))[0]).toContain('member')
+  })
+})
+
+describe('a cancelled charge beside a new one for the same event', () => {
+  test('the signup carries the live charge and the credit gets its own line', () => {
+    const entries = buildMemberHistory({
+      signups: [{ sub_event_id: 'e1', headcount: 2, status: 'pending', created_at: '2026-06-03T00:00:00Z' }],
+      balances: [
+        { id: 'live', sub_event_id: 'e1', reunion_id: 'r1', amount_owed: 100, amount_paid: 0, status: 'unpaid' },
+        { id: 'void', sub_event_id: 'e1', reunion_id: 'r1', amount_owed: 0, amount_paid: 50, status: 'paid', voided: true },
+      ],
+      payments: [],
+      events: [{ id: 'e1', name: 'Banquet', reunion_id: 'r1', date: '2026-07-04' }],
+      reunions: [{ id: 'r1', name: 'Reunion', year: 2026 }],
+    })
+    const signup = entries.find((e) => e.key === 'signup:e1')
+    expect(signup).toMatchObject({ amountOwed: 100, outstanding: 100 })
+    expect(entries.find((e) => e.key === 'balance:void')).toMatchObject({ credit: 50 })
   })
 })

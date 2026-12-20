@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -39,7 +40,7 @@ export default async function TimelinePage({ params }: TimelinePageProps) {
     .order('due_date', { ascending: true })
     .order('sort_order', { ascending: true })
 
-  const canManage = ['committee', 'admin'].includes(member.role)
+  const canManage = isCommitteeRole(member.role)
 
   const existingCategories = new Set((items ?? []).map((i) => i.category))
   const initialRegenOptions: TimelineOptions = {

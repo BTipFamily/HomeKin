@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -73,7 +74,7 @@ export default async function SurveyDetailPage({ params }: SurveyPageProps) {
       ? (myResponse.answers as SurveyAnswers)
       : undefined
 
-  const canManage = ['committee', 'admin'].includes(member.role)
+  const canManage = isCommitteeRole(member.role)
 
   // Committee: load all responses for results. Normalised on the way in —
   // an embedded row comes back as an array or an object depending on how the

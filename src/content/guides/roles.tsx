@@ -5,7 +5,7 @@ import type { GuideMeta } from '@/lib/guides/types'
 export const meta: GuideMeta = {
   slug: 'roles',
   title: 'Roles, and what each one can do',
-  summary: 'Member, committee, admin — who can see and change what.',
+  summary: 'Member, committee, treasurer, admin — who can see and change what.',
   section: 'admin',
   role: 'admin',
 }
@@ -14,7 +14,7 @@ export default function Guide() {
   return (
     <>
       <P>
-        Everyone has exactly one of three roles. Change them on <UI>Manage Members</UI> using the
+        Everyone has exactly one of four roles. Change them on <UI>Manage Members</UI> using the
         arrow buttons on each row — the change takes effect immediately, with no invitation or
         acceptance step.
       </P>
@@ -48,11 +48,18 @@ export default function Guide() {
         <li>Create reunions, and edit their details and dates.</li>
         <li>Add, edit and delete events, including pricing and payment deadlines.</li>
         <li>Settle the date and place.</li>
-        <li>Confirm reported payments and see every household&apos;s balance.</li>
+        <li>See every household&apos;s balance and payments (but not move money).</li>
         <li>Post announcements, send invitations, build surveys.</li>
         <li>Edit anyone&apos;s profile, and read everyone&apos;s dietary and health notes.</li>
         <li>Import a directory from a spreadsheet.</li>
         <li>See attendee names on the agenda, which members cannot.</li>
+      </List>
+
+      <H2>Treasurer</H2>
+      <P>Everything committee can do, plus the money.</P>
+      <List>
+        <li>Confirm payments reported by Zelle, Cash App, check or cash, or mark them as never arrived.</li>
+        <li>Every confirmation and refund is recorded with who made it, in a log nobody can edit.</li>
       </List>
 
       <H2>Admin</H2>

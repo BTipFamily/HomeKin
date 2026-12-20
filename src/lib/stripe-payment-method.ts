@@ -33,10 +33,13 @@ const LABELS: Record<string, string> = {
   // column, or the lookup failed. 'Card' would be the friendlier label but it
   // asserts something we cannot back — the member may well have used a wallet.
   stripe: 'Online payment',
+  stripe_card: 'Online payment',
+  stripe_ach: 'Bank transfer',
 
   // The methods HomeKin records by hand
   zelle: 'Zelle',
   check: 'Check',
+  cash: 'Cash',
   other: 'Other',
 }
 

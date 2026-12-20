@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -34,7 +35,7 @@ export default async function DirectoryPage({ searchParams }: DirectoryPageProps
   const query = params.q || ''
   const branchFilter = params.branch || ''
   const canAdmin = currentMember?.role === 'admin'
-  const canManage = ['committee', 'admin'].includes(currentMember?.role ?? '')
+  const canManage = isCommitteeRole(currentMember?.role ?? '')
   // Committee only: the people still without a photo, so whoever is filling
   // the gaps can work down a list. Ignored for members — nothing about who has
   // a photo is secret, but it is a to-do list, not something to browse by.

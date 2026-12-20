@@ -1,3 +1,4 @@
+import { isCommitteeRole } from '@/lib/roles'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -56,7 +57,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
   const mySignup = signups?.find((s) => s.member_id === member.id)
   const totalSignedUp = signups?.reduce((sum, s) => sum + s.headcount, 0) ?? 0
   const isFull = event.capacity !== null && totalSignedUp >= event.capacity
-  const canManage = ['committee', 'admin'].includes(member.role)
+  const canManage = isCommitteeRole(member.role)
 
   // The signup and cancel closures are gone: both actions now take the
   // useActionState signature and revalidate this page themselves, so there is
