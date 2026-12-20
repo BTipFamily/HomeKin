@@ -133,3 +133,7 @@ psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/16_webhook_e
 echo "--- family isolation"
 psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/17_family_isolation.sql" 2>&1 \
   | sed 's/^psql.*NOTICE:  /    /'
+
+echo "--- roles and logins cannot be changed through the API (043)"
+psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/22_protect_member_roles.sql" 2>&1 \
+  | sed 's/^psql.*NOTICE:  /    /'
