@@ -8,7 +8,7 @@ a **non-production database**. The commands are in
 
 1. **A database that is not production.** `.env.local` must point at a
    Supabase project or branch that has migrations through
-   `041_payments_checkout.sql` applied. Production (`qbpeavkmjubtjtvjkvog`)
+   `044_dispute_order.sql` applied. Production (`qbpeavkmjubtjtvjkvog`)
    is still at 039, and test payments must never land there.
 2. **Stripe test keys** in `.env.local`:
    - `STRIPE_SECRET_KEY=rk_test_…` (or `sk_test_…`). The app refuses to start
@@ -198,6 +198,10 @@ scripts/payments-stripe-cli-test.sh lose dp_...
 
 The payment becomes `refunded`. A refund row "Dispute lost (dp_…)" covers
 what was left, and the charge is owed again.
+
+This card's dispute often reaches the app before the payment has been saved.
+That is the case migration 044 covers: the payment must still end up
+`disputed`, never `succeeded`, until the dispute is closed.
 
 ## 12. Rate limit
 

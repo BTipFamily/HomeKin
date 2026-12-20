@@ -89,8 +89,9 @@ export function MemberHistoryView({
 
                 {showPayments && entry.payments.length > 0 && (
                   <ul className="mt-2 space-y-1 border-t pt-2 text-xs text-muted-foreground">
-                    {entry.payments.map((payment) => (
-                      <li key={payment.id} className="flex items-center justify-between gap-2">
+                    {/* A payment and each of its refunds share the payment's id. */}
+                    {entry.payments.map((payment, i) => (
+                      <li key={`${payment.id}:${i}`} className="flex items-center justify-between gap-2">
                         <span>
                           {payment.paid_at.slice(0, 10)} · {payment.method}
                           {payment.note ? ` · ${payment.note}` : ''}

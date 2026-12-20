@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // the database to record, not about either service.
 
 const sessionsRetrieve = vi.fn()
+const sessionsList = vi.fn()
 const intentsRetrieve = vi.fn()
 vi.mock('@/lib/stripe', () => ({
   stripe: {
-    checkout: { sessions: { retrieve: sessionsRetrieve, expire: vi.fn() } },
+    checkout: { sessions: { retrieve: sessionsRetrieve, list: sessionsList, expire: vi.fn() } },
     paymentIntents: { retrieve: intentsRetrieve },
   },
 }))
@@ -19,6 +20,7 @@ vi.mock('@/lib/supabase/server', () => ({
     const query = {
       select: () => query,
       eq: () => query,
+      is: () => query,
       maybeSingle: async () => ({ data: paymentRow }),
     }
     return { from: () => query, rpc }
@@ -33,7 +35,7 @@ vi.mock('@/lib/statements', () => ({
 vi.mock('@/lib/email', () => ({ sendEmail: vi.fn() }))
 vi.mock('@/lib/family', () => ({ withFamilyParam: (url: string) => url }))
 
-const { syncCheckoutSession, fillStripeFee } = await import('@/lib/payments/stripe-sync')
+const { syncCheckoutSession, syncDispute, fillStripeFee } = await import('@/lib/payments/stripe-sync')
 
 function paidSession() {
   return {
@@ -73,6 +75,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 describe('syncCheckoutSession', () => {
@@ -113,6 +116,83 @@ describe('syncCheckoutSession', () => {
     const result = await done
     expect(syncCall()).toMatchObject({ p_to: 'succeeded', p_fee_cents: null })
     expect(result?.paymentId).toBe('pay_1')
+  })
+})
+
+describe('syncDispute', () => {
+  const dispute = {
+    id: 'dp_1',
+    payment_intent: 'pi_1',
+    status: 'needs_response',
+    amount: 3200,
+  } as unknown as Parameters<typeof syncDispute>[0]
+  const recorded = (status: string, changed: boolean) => ({
+    payment_id: 'pay_1',
+    family_id: 'fam_1',
+    reunion_id: 'reu_1',
+    status,
+    changed,
+  })
+
+  /** Answers stripe_dispute with each result in turn; every other call succeeds. */
+  function disputeAnswers(...answers: unknown[]) {
+    rpc.mockImplementation(async (name: string) =>
+      name === 'stripe_dispute'
+        ? { data: answers.shift() ?? null, error: null }
+        : { data: true, error: null }
+    )
+  }
+  const called = () => rpc.mock.calls.map(([name]) => name)
+
+  beforeEach(() => {
+    intentsRetrieve.mockResolvedValue(intent(88))
+    sessionsList.mockResolvedValue({ data: [{ id: 'cs_test_1' }] })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  })
+
+  it('records a dispute on a settled payment without asking Stripe anything', async () => {
+    disputeAnswers(recorded('disputed', true))
+    expect(await syncDispute(dispute, 'created')).toBe(true)
+    expect(called()).toEqual(['stripe_dispute'])
+    expect(sessionsList).not.toHaveBeenCalled()
+  })
+
+  it('settles the payment first when the dispute beats it', async () => {
+    disputeAnswers(null, recorded('disputed', true))
+    expect(await syncDispute(dispute, 'created')).toBe(true)
+    expect(called()).toEqual(['stripe_dispute', 'sync_stripe_payment', 'stripe_dispute'])
+    expect(syncCall()).toMatchObject({ p_to: 'succeeded', p_payment_intent: 'pi_1' })
+  })
+
+  it('does the same for a payment known but not settled', async () => {
+    disputeAnswers(recorded('processing', false), recorded('disputed', true))
+    expect(await syncDispute(dispute, 'created')).toBe(true)
+    expect(called()).toEqual(['stripe_dispute', 'sync_stripe_payment', 'stripe_dispute'])
+  })
+
+  it('throws, so Stripe sends it again, when the payment still has not settled', async () => {
+    disputeAnswers(recorded('processing', false), recorded('processing', false))
+    await expect(syncDispute(dispute, 'created')).rejects.toThrow('before its payment settled')
+  })
+
+  it('ignores a dispute whose session is not ours', async () => {
+    disputeAnswers(null)
+    paymentRow = null
+    sessionsRetrieve.mockResolvedValue({
+      ...paidSession(),
+      metadata: {},
+      client_reference_id: null,
+    })
+    expect(await syncDispute(dispute, 'created')).toBe(false)
+    expect(called()).toEqual(['stripe_dispute'])
+  })
+
+  it('ignores a dispute on a payment that had no checkout', async () => {
+    disputeAnswers(null)
+    sessionsList.mockResolvedValue({ data: [] })
+    expect(await syncDispute(dispute, 'created')).toBe(false)
+    expect(called()).toEqual(['stripe_dispute'])
   })
 })
 

@@ -290,8 +290,32 @@ export async function syncRefunds(paymentIntentId: string): Promise<boolean> {
 }
 
 /**
+ * Settles the payment behind an intent the ledger does not know yet, from the
+ * Checkout Session that took it. False when the session is not one of ours.
+ */
+async function bringInPayment(paymentIntentId: string): Promise<boolean> {
+  const sessions = await stripe.checkout.sessions.list({
+    payment_intent: paymentIntentId,
+    limit: 1,
+  })
+  const sessionId = sessions.data[0]?.id
+  if (!sessionId) return false
+  if (await syncCheckoutSession(sessionId)) return true
+  // Converted from the old ledger: its session names no payment.
+  return adoptIntent(paymentIntentId)
+}
+
+/** The payment is here, but Stripe's "paid" has not reached it yet. */
+const UNSETTLED: PaymentStatus[] = ['pending', 'processing']
+
+/**
  * A dispute opened or closed. Moves the payment, and when one is opened tells
  * the family's treasurers and admins, who have a deadline to respond at Stripe.
+ *
+ * Stripe may send the dispute before we have recorded the payment it is about.
+ * The payment is brought in first then, rather than the dispute being written
+ * off as someone else's. Throws when that does not settle it, so Stripe sends
+ * the event again.
  */
 export async function syncDispute(
   dispute: Stripe.Dispute,
@@ -302,22 +326,33 @@ export async function syncDispute(
     console.error('[Payments] dispute has no payment intent', { dispute: dispute.id })
     return false
   }
-  const { data, error } = await createServiceClient().rpc('stripe_dispute', {
-    p_payment_intent: intentId,
-    p_dispute_id: dispute.id,
-    p_event: event,
-    p_status: dispute.status,
-  })
-  if (error) throw new Error(`Could not record dispute ${dispute.id}: ${error.message}`)
-  const result = data as {
-    payment_id: string
-    family_id: string
-    reunion_id: string
-    changed: boolean
-  } | null
-  if (!result) {
-    console.error('[Payments] dispute on a payment that is not ours', { dispute: dispute.id })
-    return false
+  const record = async () => {
+    const { data, error } = await createServiceClient().rpc('stripe_dispute', {
+      p_payment_intent: intentId,
+      p_dispute_id: dispute.id,
+      p_event: event,
+      p_status: dispute.status,
+    })
+    if (error) throw new Error(`Could not record dispute ${dispute.id}: ${error.message}`)
+    return data as {
+      payment_id: string
+      family_id: string
+      reunion_id: string
+      status: PaymentStatus
+      changed: boolean
+    } | null
+  }
+
+  let result = await record()
+  if (!result || UNSETTLED.includes(result.status)) {
+    if (!(await bringInPayment(intentId)) && !result) {
+      console.error('[Payments] dispute on a payment that is not ours', { dispute: dispute.id })
+      return false
+    }
+    result = await record()
+    if (!result || UNSETTLED.includes(result.status)) {
+      throw new Error(`Dispute ${dispute.id} arrived before its payment settled`)
+    }
   }
   console.warn('[Payments] dispute', {
     dispute: dispute.id,
