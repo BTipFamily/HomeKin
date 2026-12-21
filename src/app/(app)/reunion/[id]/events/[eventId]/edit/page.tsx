@@ -13,6 +13,8 @@ import DeadlineFields from '../../deadline-fields'
 import { BookingFields } from '../../booking-fields'
 import type { BookingMode, PriceTier } from '@/lib/event-pricing'
 import EventFormShell from '../../event-form-shell'
+import { DayFields } from '../../day-fields'
+import { reunionDays } from '@/lib/event-days'
 import type { EventDeadline } from '@/types/database'
 
 interface EditEventPageProps {
@@ -42,6 +44,18 @@ export default async function EditEventPage({ params }: EditEventPageProps) {
     .eq('id', eventId)
     .single()
   if (!event) notFound()
+
+  const { data: reunion } = await supabase
+    .from('reunions')
+    .select('start_date, end_date')
+    .eq('id', id)
+    .single()
+  // The reunion's days plus any the event already runs on, so a day outside
+  // them (the reunion's dates moved since) is not dropped by saving the form.
+  const extraDates: string[] = event.extra_dates ?? []
+  const days = [
+    ...new Set([...reunionDays(reunion?.start_date ?? null, reunion?.end_date ?? null), ...extraDates]),
+  ].sort()
 
   const { data: deadlines } = await supabase
     .from('event_deadlines')
@@ -89,16 +103,12 @@ export default async function EditEventPage({ params }: EditEventPageProps) {
               />
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="date">Date *</Label>
-                <Input id="date" name="date" type="date" required defaultValue={event.date} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="time">Time</Label>
-                <Input id="time" name="time" type="time" defaultValue={event.time ?? ''} />
-              </div>
-            </div>
+            <DayFields
+              days={days}
+              defaultDate={event.date}
+              defaultTime={event.time ?? ''}
+              defaultExtraDates={extraDates}
+            />
 
             <div className="space-y-2">
               <Label htmlFor="duration_minutes">Approximate Length</Label>

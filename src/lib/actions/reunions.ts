@@ -31,7 +31,15 @@ export async function createReunion(formData: FormData) {
 
   const { data, error } = await supabase
     .from('reunions')
-    .insert({ name, year, description: description || null, created_by: member.id })
+    // The agenda starts as the committee's draft (047); sharing it from the
+    // agenda page shows it to the family.
+    .insert({
+      name,
+      year,
+      description: description || null,
+      created_by: member.id,
+      agenda_published_at: null,
+    })
     .select('id')
     .single()
 

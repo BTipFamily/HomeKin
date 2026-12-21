@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Plus, Calendar, MapPin, Clock, Users, DollarSign, ArrowRight } from 'lucide-react'
 import { formatDate, formatTime, formatCurrency } from '@/lib/utils'
+import { alsoOnLabel } from '@/lib/agenda'
 
 interface EventsPageProps {
   params: Promise<{ id: string }>
@@ -138,6 +139,7 @@ export default async function EventsPage({ params }: EventsPageProps) {
                       <Calendar className="h-3.5 w-3.5" />
                       {formatDate(event.date)}
                     </span>
+                    {alsoOnLabel(event) && <span>{alsoOnLabel(event)}</span>}
                     {event.time && (
                       <span className="flex items-center gap-1.5">
                         <Clock className="h-3.5 w-3.5" />

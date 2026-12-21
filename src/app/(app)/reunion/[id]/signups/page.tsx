@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { ArrowLeft, Calendar, DollarSign, Users, CheckCircle, Clock, AlertCircle } from 'lucide-react'
 import { formatDate, formatTime, formatCurrency } from '@/lib/utils'
+import { alsoOnLabel } from '@/lib/agenda'
 import { summarizeBalances } from '@/lib/balance-summary'
 import { loadBalances, type LedgerBalance } from '@/lib/ledger'
 import PayButton from './pay-button'
@@ -154,6 +155,7 @@ export default async function SignupsPage({ params, searchParams }: SignupsPageP
                       </div>
                       <p className="mt-0.5 text-sm text-muted-foreground">
                         {formatDate(event.date)}
+                        {alsoOnLabel(event) && `, ${alsoOnLabel(event)}`}
                         {event.time && ` · ${formatTime(event.time)}`}
                       </p>
                       <p className="mt-1 text-sm">

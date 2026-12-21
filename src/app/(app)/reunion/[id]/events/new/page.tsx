@@ -12,13 +12,18 @@ import { createSubEvent } from '@/lib/actions/sub-events'
 import DeadlineFields from '../deadline-fields'
 import { BookingFields } from '../booking-fields'
 import EventFormShell from '../event-form-shell'
+import { DayFields } from '../day-fields'
+import { reunionDays } from '@/lib/event-days'
 
 interface NewEventPageProps {
   params: Promise<{ id: string }>
+  searchParams: Promise<{ idea?: string | string[] }>
 }
 
-export default async function NewEventPage({ params }: NewEventPageProps) {
+export default async function NewEventPage({ params, searchParams }: NewEventPageProps) {
   const { id } = await params
+  const { idea: ideaParam } = await searchParams
+  const ideaId = typeof ideaParam === 'string' ? ideaParam : null
   const supabase = await createClient()
   const {
     data: { user },
@@ -34,9 +39,22 @@ export default async function NewEventPage({ params }: NewEventPageProps) {
 
   const { data: reunion } = await supabase
     .from('reunions')
-    .select('name')
+    .select('name, start_date, end_date')
     .eq('id', id)
     .single()
+  const days = reunionDays(reunion?.start_date ?? null, reunion?.end_date ?? null)
+
+  // Opened from an idea's "Add to agenda": start from what the idea says, and
+  // send the committee to the event if this idea is already on the agenda.
+  const { data: idea } = ideaId
+    ? await supabase
+        .from('reunion_ideas')
+        .select('id, title, description, location_name, promoted_sub_event_id')
+        .eq('id', ideaId)
+        .eq('reunion_id', id)
+        .maybeSingle()
+    : { data: null }
+  if (idea?.promoted_sub_event_id) redirect(`/reunion/${id}/events/${idea.promoted_sub_event_id}`)
 
   return (
     <div className="mx-auto max-w-xl px-4 py-8 sm:px-6">
@@ -51,18 +69,27 @@ export default async function NewEventPage({ params }: NewEventPageProps) {
         <CardHeader>
           <CardTitle>Add Event</CardTitle>
           <CardDescription>
-            Add a sub-event for this reunion. Members can sign up after you save it.
+            {idea
+              ? `From the idea “${idea.title}”. Add the date and time, then save it to put it on the agenda.`
+              : 'Add a sub-event for this reunion. Members can sign up after you save it.'}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <EventFormShell
             action={createSubEvent.bind(null, id)}
             submitLabel="Create Event"
-            cancelHref={`/reunion/${id}/events`}
+            cancelHref={idea ? `/reunion/${id}/ideas` : `/reunion/${id}/events`}
           >
+            {idea && <input type="hidden" name="idea_id" value={idea.id} />}
             <div className="space-y-2">
               <Label htmlFor="name">Event Name *</Label>
-              <Input id="name" name="name" required placeholder="Family Cookout" />
+              <Input
+                id="name"
+                name="name"
+                required
+                placeholder="Family Cookout"
+                defaultValue={idea?.title ?? undefined}
+              />
             </div>
 
             <div className="space-y-2">
@@ -72,19 +99,11 @@ export default async function NewEventPage({ params }: NewEventPageProps) {
                 name="description"
                 placeholder="What's happening at this event?"
                 rows={3}
+                defaultValue={idea?.description ?? undefined}
               />
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="date">Date *</Label>
-                <Input id="date" name="date" type="date" required />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="time">Time</Label>
-                <Input id="time" name="time" type="time" />
-              </div>
-            </div>
+            <DayFields days={days} />
 
             <div className="space-y-2">
               <Label htmlFor="duration_minutes">Approximate Length</Label>
@@ -112,6 +131,7 @@ export default async function NewEventPage({ params }: NewEventPageProps) {
                 id="location_name"
                 name="location_name"
                 placeholder="Riverside Park Pavilion"
+                defaultValue={idea?.location_name ?? undefined}
               />
             </div>
 
