@@ -26,7 +26,7 @@ export function contactIsConfigured(): boolean {
 }
 
 /** Shown as "Last updated" on both pages. Bump when the text changes. */
-export const LEGAL_LAST_UPDATED = '2026-08-09'
+export const LEGAL_LAST_UPDATED = '2026-12-21'
 
 /**
  * How quickly reported content is looked at.
@@ -44,4 +44,9 @@ export const SUBPROCESSORS: { name: string; purpose: string }[] = [
   { name: 'Stripe', purpose: 'Card payments for reunion costs' },
   { name: 'Mapbox', purpose: 'The travel map, and turning addresses into map coordinates' },
   { name: 'Gmail', purpose: 'Sending invitations, reminders and statements by email' },
+  {
+    name: 'Anthropic',
+    purpose:
+      'Suggesting a reunion agenda when the committee asks for one. It is sent activity and event names, dates and times, the reunion’s location, and how many people are in each age group; no names or contact details',
+  },
 ]

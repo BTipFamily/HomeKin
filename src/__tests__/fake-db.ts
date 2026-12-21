@@ -13,7 +13,7 @@ export function fakeDb(tables: Record<string, Row[]>) {
   const from = (table: string) => {
     const rows = (tables[table] ??= [])
     const filters: ((r: Row) => boolean)[] = []
-    let op: 'select' | 'insert' | 'update' = 'select'
+    let op: 'select' | 'insert' | 'update' | 'delete' = 'select'
     let values: Row = {}
     let sort: { col: string; asc: boolean } | null = null
     let max = Infinity
@@ -40,6 +40,11 @@ export function fakeDb(tables: Record<string, Row[]>) {
         for (const r of hit) Object.assign(r, values)
         return hit
       }
+      if (op === 'delete') {
+        const hit = matching()
+        for (const r of hit) rows.splice(rows.indexOf(r), 1)
+        return hit
+      }
       return matching()
     }
 
@@ -47,6 +52,10 @@ export function fakeDb(tables: Record<string, Row[]>) {
       select: () => chain,
       insert: (v: Row) => ((op = 'insert'), (values = v), chain),
       update: (v: Row) => ((op = 'update'), (values = v), chain),
+      delete: () => ((op = 'delete'), chain),
+      not: (col: string, _is: string, v: unknown) => (
+        filters.push((r) => (r[col] ?? null) !== v), chain
+      ),
       eq: (col: string, v: unknown) => (filters.push((r) => r[col] === v), chain),
       neq: (col: string, v: unknown) => (filters.push((r) => r[col] !== v), chain),
       is: (col: string, v: unknown) => (filters.push((r) => (r[col] ?? null) === v), chain),
