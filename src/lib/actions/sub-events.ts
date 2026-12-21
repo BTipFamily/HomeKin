@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { geocodeAddress } from '@/lib/geocoding'
+import { extraDatesProblem, readExtraDates } from '@/lib/event-days'
 import {
   parseDeadlinesFromForm,
   validateDeadlines,
@@ -191,6 +192,10 @@ export async function createSubEvent(
     if (cost < 0) throw new Error('Cost cannot be negative')
     if (capacity !== null && capacity < 1) throw new Error('Capacity must be at least 1')
 
+    const extraDates = readExtraDates(formData, date || null)
+    const daysProblem = extraDatesProblem(date || null, extraDates)
+    if (daysProblem) throw new Error(daysProblem)
+
     const deadlines = readDeadlines(formData, date || null)
     const booking = readBookingFields(formData)
     const tiers = readTiers(formData, booking.booking_mode, cost)
@@ -218,6 +223,7 @@ export async function createSubEvent(
         cost_per_person: cost,
         capacity,
         duration_minutes: durationMinutes,
+        extra_dates: extraDates,
         created_by: member.id,
         ...booking,
         ...geoFields,
@@ -251,6 +257,32 @@ export async function createSubEvent(
         )
       }
     }
+    // Opened from an idea (045): mark the idea as on the agenda, so it is not
+    // added twice. RLS keeps this to the committee and the active family, and
+    // a trigger keeps it to an event of the same reunion.
+    const ideaId = ((formData.get('idea_id') as string | null) ?? '').trim()
+    if (ideaId) {
+      const { error: ideaError } = await supabase
+        .from('reunion_ideas')
+        .update({ promoted_sub_event_id: data.id })
+        .eq('id', ideaId)
+        .eq('reunion_id', reunionId)
+        // A stale tab must not move an idea already on the agenda to a second event.
+        .is('promoted_sub_event_id', null)
+      if (ideaError) {
+        throw new Error(
+          `The event was created, but its idea was not marked as on the agenda. ${ideaError.message}`
+        )
+      }
+      // An idea on the agenda belongs on the finalized list (046) too, if the
+      // committee skipped that step. Best effort: the event is what matters.
+      await supabase
+        .from('reunion_ideas')
+        .update({ finalized_at: new Date().toISOString() })
+        .eq('id', ideaId)
+        .eq('reunion_id', reunionId)
+        .is('finalized_at', null)
+    }
     createdId = data.id as string
   } catch (e) {
     return failed(e)
@@ -258,6 +290,7 @@ export async function createSubEvent(
 
   revalidatePath(`/reunion/${reunionId}/events`)
   revalidatePath(`/reunion/${reunionId}/map`)
+  revalidatePath(`/reunion/${reunionId}/ideas`)
   // Outside the try: redirect signals itself by throwing, so catching it here
   // would turn every successful save into an error message.
   redirect(`/reunion/${reunionId}/events/${createdId}`)
@@ -289,6 +322,10 @@ export async function updateSubEvent(
     const cost = parseFloat(costRaw) || 0
     const capacity = capacityRaw ? parseInt(capacityRaw) : null
     const durationMinutes = durationRaw ? parseInt(durationRaw) : null
+
+    const extraDates = readExtraDates(formData, date || null)
+    const daysProblem = extraDatesProblem(date || null, extraDates)
+    if (daysProblem) throw new Error(daysProblem)
 
     const deadlines = readDeadlines(formData, date || null)
     const booking = readBookingFields(formData)
@@ -330,6 +367,7 @@ export async function updateSubEvent(
         cost_per_person: cost,
         capacity,
         duration_minutes: durationMinutes,
+        extra_dates: extraDates,
         ...booking,
         ...geoFields,
       })

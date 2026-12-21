@@ -175,6 +175,8 @@ export type SubEvent = {
   cost_per_person: number
   capacity: number | null
   duration_minutes: number | null
+  /** Further days, same time, after `date` (the first). Migration 047. */
+  extra_dates: string[]
   latitude: number | null
   longitude: number | null
   geocoded_address: string | null

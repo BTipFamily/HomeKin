@@ -21,6 +21,7 @@ import {
   DollarSign,
   FileText,
   LayoutGrid,
+  Lightbulb,
   ListChecks,
   Mail,
   Map as MapIcon,
@@ -43,16 +44,22 @@ export type ReunionSection = {
 
 const SECTIONS: ReunionSection[] = [
   { path: '', label: 'Overview', icon: LayoutGrid, group: 'family', committeeOnly: false },
+  // Planning (place and dates), Ideas, then the Agenda built from them, then
+  // what families sign up and pay for: the order a reunion comes together in
+  // (lib/reunion-setup.ts). Planning stays committee-only; it sits in this
+  // group so the committee reads the steps in order rather than finding the
+  // first one after the divider.
+  { path: 'planning', label: 'Planning', icon: Compass, group: 'family', committeeOnly: true },
+  { path: 'ideas', label: 'Ideas', icon: Lightbulb, group: 'family', committeeOnly: false },
+  { path: 'agenda', label: 'Agenda', icon: CalendarDays, group: 'family', committeeOnly: false },
   { path: 'events', label: 'Events', icon: Calendar, group: 'family', committeeOnly: false },
   { path: 'signups', label: 'Signups & Pay', icon: Users, group: 'family', committeeOnly: false },
   { path: 'payments', label: 'My balance', icon: Wallet, group: 'family', committeeOnly: false },
-  { path: 'agenda', label: 'Agenda', icon: CalendarDays, group: 'family', committeeOnly: false },
   { path: 'chat', label: 'Chat', icon: MessageCircle, group: 'family', committeeOnly: false },
   { path: 'photos', label: 'Photos', icon: Camera, group: 'family', committeeOnly: false },
   { path: 'map', label: 'Map', icon: MapIcon, group: 'family', committeeOnly: false },
   { path: 'surveys', label: 'Surveys', icon: ClipboardList, group: 'family', committeeOnly: false },
 
-  { path: 'planning', label: 'Planning', icon: Compass, group: 'planning', committeeOnly: true },
   { path: 'timeline', label: 'Timeline', icon: ListChecks, group: 'planning', committeeOnly: false },
   {
     path: 'budget-estimator',

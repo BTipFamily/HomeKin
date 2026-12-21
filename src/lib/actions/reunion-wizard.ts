@@ -58,6 +58,9 @@ export async function createReunionWithPlan(draft: ReunionWizardDraft) {
       latitude: geo?.lat ?? null,
       longitude: geo?.lng ?? null,
       created_by: member.id,
+      // The agenda starts as the committee's draft (047); sharing it from the
+      // agenda page shows it to the family.
+      agenda_published_at: null,
     })
     .select('id')
     .single()

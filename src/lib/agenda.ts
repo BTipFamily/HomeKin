@@ -7,6 +7,7 @@
 // Pure, so the grouping and ordering are testable without a database.
 
 import type { BookingMode } from '@/lib/event-pricing'
+import { eventDates } from '@/lib/event-days'
 
 export type AgendaEvent = {
   id: string
@@ -17,6 +18,8 @@ export type AgendaEvent = {
   /** 'HH:MM' or 'HH:MM:SS', or null for "sometime that day". */
   time: string | null
   duration_minutes: number | null
+  /** Further days the event runs on, same time (047). */
+  extra_dates?: string[] | null
   location_name: string | null
   cost_per_person: number
   capacity: number | null
@@ -43,6 +46,9 @@ export type AgendaEntry = {
   people: number
   /** Whether the viewer is among them. */
   goingMyself: boolean
+  /** 1-based, for an event on several days: "Day 2 of 3". */
+  dayNumber: number
+  dayCount: number
 }
 
 export type AgendaDay = {
@@ -92,16 +98,22 @@ export function buildAgenda(
       a.member_name.localeCompare(b.member_name)
     )
 
-    const entry: AgendaEntry = {
-      event,
-      attendees: eventAttendees,
-      people: headcounts[event.id] ?? 0,
-      goingMyself: eventAttendees.some((a) => a.member_id === currentMemberId),
-    }
-
-    const list = byDate.get(event.date) ?? []
-    list.push(entry)
-    byDate.set(event.date, list)
+    // An event on several days appears on each, with the same signups: one
+    // signup covers every day.
+    const dates = eventDates(event)
+    dates.forEach((date, i) => {
+      const entry: AgendaEntry = {
+        event,
+        attendees: eventAttendees,
+        people: headcounts[event.id] ?? 0,
+        goingMyself: eventAttendees.some((a) => a.member_id === currentMemberId),
+        dayNumber: i + 1,
+        dayCount: dates.length,
+      }
+      const list = byDate.get(date) ?? []
+      list.push(entry)
+      byDate.set(date, list)
+    })
   }
 
   return [...byDate.entries()]
@@ -130,6 +142,14 @@ export function formatAgendaDay(date: string): string {
   })
 }
 
+/** "also Sat, Aug 7 and Sun, Aug 8", or null for an event on one day. */
+export function alsoOnLabel(event: { date: string; extra_dates?: string[] | null }): string | null {
+  const others = eventDates(event).slice(1).map(formatAgendaDay)
+  if (others.length === 0) return null
+  const last = others[others.length - 1]
+  return others.length === 1 ? `also ${last}` : `also ${others.slice(0, -1).join('; ')} and ${last}`
+}
+
 /** '2:30 PM', or null when the event has no set time. */
 export function formatAgendaTime(time: string | null): string | null {
   if (!time) return null
@@ -138,4 +158,27 @@ export function formatAgendaTime(time: string | null): string | null {
   const suffix = hours >= 12 ? 'PM' : 'AM'
   const display = hours % 12 === 0 ? 12 : hours % 12
   return `${display}:${String(Number.isFinite(minutes) ? minutes : 0).padStart(2, '0')} ${suffix}`
+}
+
+/**
+ * The notice posted, and emailed, when the committee shares the agenda. Kept
+ * here so the wording is tested: it is the first the family hears of it.
+ */
+export function agendaInvite({
+  reunionName,
+  eventCount,
+  dayCount,
+}: {
+  reunionName: string
+  eventCount: number
+  dayCount: number
+}): { title: string; body: string } {
+  const things = eventCount === 1 ? '1 activity' : `${eventCount} activities`
+  const over = dayCount > 1 ? ` over ${dayCount} days` : ''
+  return {
+    title: `The agenda for ${reunionName} is ready`,
+    body:
+      `The committee has planned ${things}${over}. ` +
+      `Have a look and sign up for the ones your household will come to.`,
+  }
 }

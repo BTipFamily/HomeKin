@@ -5,7 +5,20 @@ import { createClient } from '@/lib/supabase/server'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { ArrowRight, Pin, Trash2, Calendar, MapPin, Megaphone, PartyPopper } from 'lucide-react'
+import {
+  ArrowRight,
+  Pin,
+  Trash2,
+  Calendar,
+  CheckCircle2,
+  Circle,
+  Lightbulb,
+  MapPin,
+  Megaphone,
+  PartyPopper,
+} from 'lucide-react'
+import { canVote, isIdeaVoters, votingStatus } from '@/lib/event-ideas'
+import { nextSetupStep, setupSteps, type SetupStep, type SetupStepId } from '@/lib/reunion-setup'
 import { reunionSections, sectionHref, type ReunionSection } from '@/lib/reunion-nav'
 import { cn } from '@/lib/utils'
 import { summarizeBalances } from '@/lib/balance-summary'
@@ -83,6 +96,35 @@ export default async function ReunionPage({ params }: ReunionPageProps) {
     .select('*', { count: 'exact', head: true })
 
   const canManage = isCommitteeRole(member.role)
+
+  // Activity ideas (045/046): for the committee's setup checklist and for the
+  // "voting is open" notice.
+  const { data: ideaRows } = await supabase
+    .from('reunion_ideas')
+    .select('finalized_at, promoted_sub_event_id')
+    .eq('reunion_id', id)
+  const ideaList = (ideaRows ?? []) as { finalized_at: string | null; promoted_sub_event_id: string | null }[]
+  const voting = votingStatus({
+    openedAt: reunion.ideas_voting_opened_at ?? null,
+    closesAt: reunion.ideas_voting_closes_at ?? null,
+  })
+  const ideaVoters = isIdeaVoters(reunion.ideas_voters) ? reunion.ideas_voters : 'everyone'
+  const showVoteNotice = canVote(voting, ideaVoters, canManage)
+  const setup = canManage
+    ? setupSteps({
+        startDate: reunion.start_date,
+        endDate: reunion.end_date,
+        locationName: reunion.location_name,
+        ideaCount: ideaList.length,
+        votingOpenedAt: reunion.ideas_voting_opened_at ?? null,
+        votingClosesAt: reunion.ideas_voting_closes_at ?? null,
+        finalizedCount: ideaList.filter((i) => i.finalized_at).length,
+        finalizedOnAgenda: ideaList.filter((i) => i.finalized_at && i.promoted_sub_event_id).length,
+        eventCount: eventCount ?? 0,
+        agendaPublishedAt: reunion.agenda_published_at ?? null,
+      })
+    : []
+  const setupNext = nextSetupStep(setup)
 
   const unread = (await getUnreadCounts())[id]
   const unreadChat = unread?.chat ?? 0
@@ -236,6 +278,28 @@ export default async function ReunionPage({ params }: ReunionPageProps) {
           )}
         </CardContent>
       </Card>
+
+      {showVoteNotice && (
+        <Link
+          href={`/reunion/${id}/ideas`}
+          className="mb-6 flex items-center gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 transition-colors hover:bg-primary/10"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Lightbulb className="h-4 w-4" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">Voting is open on activity ideas</span>
+            <span className="block text-sm text-muted-foreground">
+              Pick the things you&apos;d come to. The most popular go on the agenda.
+            </span>
+          </span>
+          <ArrowRight className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+        </Link>
+      )}
+
+      {canManage && setup.length > 0 && (
+        <SetupChecklist reunionId={id} steps={setup} nextId={setupNext?.id ?? null} />
+      )}
 
       <TileGroup reunionId={id} title="Your reunion" tiles={familyTiles} />
       <TileGroup
@@ -402,3 +466,79 @@ function TileGroup({
 
 /** Each section tile gets one of the branch tints, so the grid reads at a glance. */
 const TILE_TINTS = ['clay', 'wheat', 'sage', 'teal', 'plum', 'lilac'] as const
+
+/**
+ * The committee's setup checklist (lib/reunion-setup.ts): Planning, then
+ * Ideas, then the agenda, then sharing. Each step is worked out from what is
+ * stored, so it ticks itself; the first one not done is highlighted. Folds
+ * away once everything is done so it stops taking room.
+ */
+function SetupChecklist({
+  reunionId,
+  steps,
+  nextId,
+}: {
+  reunionId: string
+  steps: SetupStep[]
+  nextId: SetupStepId | null
+}) {
+  const doneCount = steps.filter((s) => s.done).length
+  const complete = nextId === null
+  return (
+    <details
+      open={!complete}
+      className="group mb-8 rounded-2xl border border-border/70 bg-card shadow-card"
+    >
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-5 py-3 [&::-webkit-details-marker]:hidden">
+        <span className="font-semibold">Setting up this reunion</span>
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {doneCount} of {steps.length} done
+        </span>
+        <ArrowRight
+          className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-open:rotate-90"
+          aria-hidden
+        />
+      </summary>
+      <ol className="space-y-1 border-t border-border/70 px-3 py-3">
+        {steps.map((step, i) => {
+          const isNext = step.id === nextId
+          return (
+            <li key={step.id}>
+              <Link
+                href={sectionHref(reunionId, step.path)}
+                aria-current={isNext ? 'step' : undefined}
+                className={cn(
+                  'flex items-start gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-muted/60',
+                  isNext && 'bg-primary/5 ring-1 ring-primary/25'
+                )}
+              >
+                {step.done ? (
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
+                ) : (
+                  <Circle
+                    className={cn('mt-0.5 h-4 w-4 shrink-0', isNext ? 'text-primary' : 'text-muted-foreground/50')}
+                    aria-hidden
+                  />
+                )}
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={cn(
+                      'block text-sm font-medium',
+                      step.done && 'text-muted-foreground line-through decoration-muted-foreground/40'
+                    )}
+                  >
+                    <span className="mr-1.5 tabular-nums text-muted-foreground">{i + 1}.</span>
+                    {step.label}
+                    <span className="sr-only">{step.done ? ' (done)' : isNext ? ' (next)' : ''}</span>
+                  </span>
+                  {!step.done && <span className="block text-xs text-muted-foreground">{step.hint}</span>}
+                </span>
+                {isNext && <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />}
+              </Link>
+            </li>
+          )
+        })}
+      </ol>
+    </details>
+  )
+}

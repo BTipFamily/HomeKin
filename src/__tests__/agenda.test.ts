@@ -5,6 +5,8 @@
 // string slipped a timezone, sends people to the wrong place.
 
 import {
+  agendaInvite,
+  alsoOnLabel,
   buildAgenda,
   formatAgendaDay,
   formatAgendaTime,
@@ -151,6 +153,25 @@ describe('buildAgenda', () => {
   it('has no days when there are no events', () => {
     expect(buildAgenda([], [], {}, 'me')).toEqual([])
   })
+
+  it('puts an event on several days on each of them, numbered', () => {
+    const days = buildAgenda(
+      [
+        event({ id: 'pool', date: '2027-08-01', extra_dates: ['2027-08-03', '2027-08-02'] }),
+        event({ id: 'bbq', date: '2027-08-02', time: '18:00:00' }),
+      ],
+      [attendee('pool', 'me', 'Me')],
+      { pool: 2 },
+      'me'
+    )
+    expect(days.map((d) => d.date)).toEqual(['2027-08-01', '2027-08-02', '2027-08-03'])
+    expect(days[1].entries.map((e) => [e.event.id, e.dayNumber, e.dayCount])).toEqual([
+      ['pool', 2, 3],
+      ['bbq', 1, 1],
+    ])
+    // One signup covers every day.
+    expect(days.every((d) => d.entries.find((e) => e.event.id === 'pool')?.goingMyself)).toBe(true)
+  })
 })
 
 describe('formatting', () => {
@@ -169,5 +190,32 @@ describe('formatting', () => {
 
   it('has nothing to show for an untimed event', () => {
     expect(formatAgendaTime(null)).toBeNull()
+  })
+})
+
+describe('alsoOnLabel', () => {
+  it('names the further days, and says nothing for one day', () => {
+    expect(alsoOnLabel({ date: '2027-08-06', extra_dates: ['2027-08-08'] })).toBe('also Sun, Aug 8')
+    expect(alsoOnLabel({ date: '2027-08-06', extra_dates: ['2027-08-07', '2027-08-08'] })).toBe(
+      'also Sat, Aug 7 and Sun, Aug 8'
+    )
+    expect(alsoOnLabel({ date: '2027-08-06', extra_dates: [] })).toBeNull()
+  })
+})
+
+describe('agendaInvite', () => {
+  it('says how much is planned and over how many days', () => {
+    expect(agendaInvite({ reunionName: 'Lake 2027', eventCount: 6, dayCount: 3 })).toEqual({
+      title: 'The agenda for Lake 2027 is ready',
+      body:
+        'The committee has planned 6 activities over 3 days. ' +
+        'Have a look and sign up for the ones your household will come to.',
+    })
+  })
+
+  it('reads right for one activity on one day', () => {
+    expect(agendaInvite({ reunionName: 'R', eventCount: 1, dayCount: 1 }).body).toMatch(
+      /^The committee has planned 1 activity\. /
+    )
   })
 })

@@ -9,6 +9,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Separator } from '@/components/ui/separator'
 import { ArrowLeft, Calendar, Clock, MapPin, Users, DollarSign, Edit, Trash2 } from 'lucide-react'
 import { formatDate, formatTime, formatCurrency, formatDuration, getInitials } from '@/lib/utils'
+import { alsoOnLabel } from '@/lib/agenda'
 import { upsertSignup, cancelSignup } from '@/lib/actions/signups'
 import { deleteSubEvent } from '@/lib/actions/sub-events'
 import { ActionForm } from '@/components/action-form'
@@ -108,7 +109,10 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
           <div className="grid gap-2 text-sm">
             <div className="flex items-center gap-2">
               <Calendar className="h-4 w-4 text-muted-foreground" />
-              <span>{formatDate(event.date)}</span>
+              <span>
+                {formatDate(event.date)}
+                {alsoOnLabel(event) && `, ${alsoOnLabel(event)}`}
+              </span>
             </div>
             {event.time && (
               <div className="flex items-center gap-2">
