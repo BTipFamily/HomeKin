@@ -23,7 +23,8 @@ import { setReunionPhase } from '@/lib/actions/reunions'
 import { deleteAnnouncement } from '@/lib/actions/announcements'
 import { ActionButton } from '@/components/action-button'
 import { AnnouncementForm } from './announcement-form'
-import { getUnreadCounts, markChannelRead } from '@/lib/actions/chat'
+import { getUnreadCounts } from '@/lib/actions/chat'
+import { recordChannelRead } from '@/lib/read-receipts'
 
 interface ReunionPageProps {
   params: Promise<{ id: string }>
@@ -89,7 +90,14 @@ export default async function ReunionPage({ params }: ReunionPageProps) {
 
   // Opening the reunion page counts as having seen its announcements. The chat
   // is marked read separately, when the chat itself is opened.
-  if (unreadPosts > 0) await markChannelRead(id, null, 'announcements')
+  if (unreadPosts > 0) {
+    await recordChannelRead({
+      memberId: member.id,
+      familyId: reunion.family_id,
+      reunionId: id,
+      channel: 'announcements',
+    })
+  }
 
   // What they still owe, for the hero. Their own rows, so RLS is no obstacle.
   const myBalances = await loadBalances(supabase, { reunionId: id, memberId: member.id })
