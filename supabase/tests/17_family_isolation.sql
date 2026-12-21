@@ -104,6 +104,10 @@ insert into idea_votes (idea_id, member_id) values
   ('17400000-0000-0000-0000-00000000000a', '17100000-0000-0000-0000-0000000000a1'),
   ('17400000-0000-0000-0000-00000000000b', '17100000-0000-0000-0000-0000000000b1');
 
+insert into agenda_ai_requests (family_id, requested_by) values
+  ('17f00000-0000-0000-0000-00000000000a', '17100000-0000-0000-0000-0000000000a1'),
+  ('17f00000-0000-0000-0000-00000000000b', '17100000-0000-0000-0000-0000000000b1');
+
 insert into storage.objects (bucket_id, name, owner) values
   ('photos', '17200000-0000-0000-0000-00000000000a/a.jpg', '17a00000-0000-0000-0000-0000000000a1'),
   ('photos', '17200000-0000-0000-0000-00000000000b/b.jpg', '17a00000-0000-0000-0000-0000000000b1');
@@ -162,7 +166,7 @@ begin
     'household_members', 'attendees', 'interest_responses', 'event_price_tiers',
     'interest_date_ranges', 'member_support_needs', 'reunion_locations',
     'location_votes', 'content_reports', 'member_blocks', 'reunion_ideas',
-    'idea_votes'
+    'idea_votes', 'agenda_ai_requests'
   ] loop
     execute format('select count(*) from %I where family_id <> %L', v_table, '17f00000-0000-0000-0000-00000000000a')
       into v_foreign;
@@ -180,7 +184,7 @@ begin
     v_seen_own @> array['members', 'reunions', 'sub_events', 'signups', 'charges',
                         'payments', 'payment_allocations', 'payment_audit_log',
                         'announcements', 'photos', 'messages', 'relationships', 'invite_codes',
-                        'reunion_ideas', 'idea_votes']);
+                        'reunion_ideas', 'idea_votes', 'agenda_ai_requests']);
 
   perform assert('get_my_role() answers for the active family',
     get_my_role() = 'admin');

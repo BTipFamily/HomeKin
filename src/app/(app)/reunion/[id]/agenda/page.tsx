@@ -16,6 +16,11 @@ import {
 import type { BookingMode } from '@/lib/event-pricing'
 import { reunionDays } from '@/lib/event-days'
 import { AgendaDraftCard } from './agenda-draft-card'
+import { AgendaAiCard } from './agenda-ai-card'
+
+// Covers the server actions on this page too: an AI draft can take a minute or
+// two (src/lib/agenda-ai-request.ts gives up before this does).
+export const maxDuration = 120
 
 interface AgendaPageProps {
   params: Promise<{ id: string }>
@@ -167,6 +172,9 @@ export default async function AgendaPage({ params }: AgendaPageProps) {
           eventCount={eventCount}
           waitingCount={waitingCount ?? 0}
         />
+      )}
+      {isCommittee && !published && (
+        <AgendaAiCard reunionId={id} days={reunionDays(reunion.start_date, reunion.end_date)} />
       )}
 
       {days.length === 0 ? (

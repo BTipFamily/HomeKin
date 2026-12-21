@@ -191,6 +191,11 @@ clear_kept_payments
 psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/25_agenda_drafts.sql" 2>&1 \
   | sed 's/^psql.*NOTICE:  /    /'
 
+echo "--- the daily limit on AI agenda drafts (048)"
+clear_kept_payments
+psql -q -d homekin_test -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/26_agenda_ai_limit.sql" 2>&1 \
+  | sed 's/^psql.*NOTICE:  /    /'
+
 echo "--- ledger conversion (old balances and payments into 040's ledger)"
 dropdb --if-exists homekin_test >/dev/null 2>&1
 createdb homekin_test
