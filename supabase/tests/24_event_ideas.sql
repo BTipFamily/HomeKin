@@ -213,6 +213,27 @@ begin
       where idea_id = '24400000-0000-0000-0000-0000000000a2') = 1);
 end $$;
 
+-- Names are for the committee (049): the count above includes Mia's votes, but
+-- Max cannot read whose they are.
+do $$
+begin
+  perform assert('a member reads their own votes and nobody else''s',
+    (select count(*) from idea_votes) = 1
+    and not exists (select 1 from idea_votes where member_id <> '24100000-0000-0000-0000-000000000002'));
+end $$;
+
+select as_user('24a00000-0000-0000-0000-000000000003', '24f00000-0000-0000-0000-00000000000a');
+do $$
+begin
+  perform assert('the committee reads who voted for what', (select count(*) from idea_votes) = 3);
+end $$;
+select as_user('24a00000-0000-0000-0000-000000000004', '24f00000-0000-0000-0000-00000000000a');
+do $$
+begin
+  perform assert('and so does the treasurer', (select count(*) from idea_votes) = 3);
+end $$;
+select as_user('24a00000-0000-0000-0000-000000000002', '24f00000-0000-0000-0000-00000000000a');
+
 -- A member can take a vote back while voting is open.
 delete from idea_votes where member_id = '24100000-0000-0000-0000-000000000002';
 insert into idea_votes (idea_id, member_id) values

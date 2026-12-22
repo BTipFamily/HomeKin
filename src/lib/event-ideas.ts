@@ -5,6 +5,8 @@
 // (045) is what enforces who may vote and until when; this module only decides
 // how the results read.
 
+import { isCommitteeRole } from '@/lib/roles'
+
 export const IDEA_CATEGORIES = [
   'outdoor',
   'food',
@@ -149,6 +151,54 @@ export function votingStatus(
 /** Whether this person may vote: voting is open and they are in the audience. */
 export function canVote(status: VotingStatus, voters: IdeaVoters, isCommittee: boolean): boolean {
   return status.open && (voters === 'everyone' || isCommittee)
+}
+
+/** A family member and the ideas they voted for, as the page reads them. */
+export type VoterRow = {
+  id: string
+  name: string
+  role: string
+  /** Null until they sign up; without a login there is no way to vote. */
+  auth_user_id: string | null
+  idea_votes: { idea_id: string }[]
+}
+
+export type VoterSummary = {
+  voted: { id: string; name: string; picks: string[] }[]
+  notVoted: { id: string; name: string }[]
+  /** People in the audience who have no login yet, so cannot vote. */
+  withoutLogin: number
+}
+
+/**
+ * Who has voted, for what, and who still could. For the committee only: the
+ * database (049) gives anyone else just their own votes.
+ *
+ * Anyone with a vote is listed even if they have since left the audience,
+ * because their vote still counts in the totals.
+ */
+export function voterSummary(
+  members: VoterRow[],
+  ideas: Pick<Idea, 'id' | 'title'>[],
+  voters: IdeaVoters
+): VoterSummary {
+  const titles = new Map(ideas.map((idea) => [idea.id, idea.title]))
+  const summary: VoterSummary = { voted: [], notVoted: [], withoutLogin: 0 }
+
+  for (const { id, name, role, auth_user_id, idea_votes } of [...members].sort((a, b) =>
+    a.name.localeCompare(b.name)
+  )) {
+    const picks = idea_votes
+      .map((vote) => titles.get(vote.idea_id))
+      .filter((title): title is string => title !== undefined)
+      .sort((a, b) => a.localeCompare(b))
+
+    if (picks.length > 0) summary.voted.push({ id, name, picks })
+    else if (voters === 'committee' && !isCommitteeRole(role)) continue
+    else if (auth_user_id) summary.notVoted.push({ id, name })
+    else summary.withoutLogin += 1
+  }
+  return summary
 }
 
 /** The finalized list, in the order things were chosen. */

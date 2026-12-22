@@ -13,6 +13,7 @@ import {
   CalendarCheck,
   CalendarPlus,
   CheckCircle2,
+  ChevronRight,
   ExternalLink,
   ListChecks,
   Loader2,
@@ -24,6 +25,7 @@ import {
   ThumbsUp,
   Trash2,
   Trophy,
+  Users,
   X,
 } from 'lucide-react'
 import {
@@ -44,6 +46,7 @@ import {
   type IdeaFilter,
   type IdeaVoters,
   type RankedIdea,
+  type VoterSummary,
   type VotingStatus,
 } from '@/lib/event-ideas'
 import {
@@ -89,6 +92,7 @@ export function IdeasBoard({
   voting,
   voters,
   winnerCount,
+  voterList,
 }: {
   reunionId: string
   ideas: RankedIdea[]
@@ -97,6 +101,8 @@ export function IdeasBoard({
   voting: VotingStatus
   voters: IdeaVoters
   winnerCount: number
+  /** Null for anyone but the committee, and before voting opens. */
+  voterList: VoterSummary | null
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -266,6 +272,8 @@ export function IdeasBoard({
         </Card>
       )}
 
+      {voterList && <VoterList list={voterList} votingOpen={voting.open} />}
+
       {canManage && (
         <div>
           {adding ? (
@@ -403,6 +411,57 @@ export function IdeasBoard({
         )}
       </section>
     </div>
+  )
+}
+
+/** Who voted, for what, and who has not. Only the committee is given one. */
+function VoterList({ list, votingOpen }: { list: VoterSummary; votingOpen: boolean }) {
+  const { voted, notVoted, withoutLogin } = list
+  return (
+    <details className="group rounded-xl border bg-card shadow">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-5 py-3 [&::-webkit-details-marker]:hidden">
+        <Users className="h-4 w-4 text-primary" aria-hidden />
+        <span className="font-semibold">Who voted</span>
+        <span className="text-xs tabular-nums text-muted-foreground">
+          {voted.length} of {voted.length + notVoted.length}
+        </span>
+        <ChevronRight
+          className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-open:rotate-90"
+          aria-hidden
+        />
+      </summary>
+      <div className="space-y-4 border-t px-5 py-4 text-sm">
+        <p className="text-xs text-muted-foreground">Only the committee can see this list.</p>
+        {voted.length === 0 ? (
+          <p className="text-muted-foreground">Nobody has voted yet.</p>
+        ) : (
+          <ul className="space-y-2">
+            {voted.map((person) => (
+              <li key={person.id}>
+                <span className="font-medium">{person.name}</span>
+                <span className="ml-2 text-xs tabular-nums text-muted-foreground">
+                  {person.picks.length} {person.picks.length === 1 ? 'vote' : 'votes'}
+                </span>
+                <p className="text-muted-foreground">{person.picks.join(', ')}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+        {notVoted.length > 0 && (
+          <div>
+            <p className="font-medium">
+              {votingOpen ? 'Not voted yet' : 'Did not vote'} ({notVoted.length})
+            </p>
+            <p className="text-muted-foreground">{notVoted.map((p) => p.name).join(', ')}</p>
+          </div>
+        )}
+        {withoutLogin > 0 && (
+          <p className="text-xs text-muted-foreground">
+            {`${withoutLogin} more ${withoutLogin === 1 ? 'person has' : 'people have'} no HomeKin login, so they can’t vote${votingOpen ? ' until they sign up' : ''}.`}
+          </p>
+        )}
+      </div>
+    </details>
   )
 }
 

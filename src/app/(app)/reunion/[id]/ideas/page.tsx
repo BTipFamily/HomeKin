@@ -8,8 +8,11 @@ import {
   DEFAULT_WINNER_COUNT,
   isIdeaVoters,
   rankIdeas,
+  voterSummary,
   votingStatus,
   type Idea,
+  type VoterRow,
+  type VoterSummary,
 } from '@/lib/event-ideas'
 import { IdeasBoard } from './ideas-board'
 
@@ -82,6 +85,19 @@ export default async function IdeasPage({ params }: IdeasPageProps) {
   )
   const voters = isIdeaVoters(reunion.ideas_voters) ? reunion.ideas_voters : 'everyone'
 
+  // Names go to the committee only. One row per person with their votes nested,
+  // so a big family's votes stay under the API's 1,000-row limit. Boiled down
+  // here so no login ids reach the browser.
+  let voterList: VoterSummary | null = null
+  if (isCommitteeRole(member.role) && reunion.ideas_voting_opened_at && ideaIds.length > 0) {
+    const { data: voterRows, error } = await supabase
+      .from('members')
+      .select('id, name, role, auth_user_id, idea_votes(idea_id)')
+      .in('idea_votes.idea_id', ideaIds)
+    if (error) console.error('Could not load who voted:', error.message)
+    else voterList = voterSummary((voterRows ?? []) as VoterRow[], ideas, voters)
+  }
+
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
       <Button variant="ghost" size="sm" asChild className="-ml-2 mb-1">
@@ -107,6 +123,7 @@ export default async function IdeasPage({ params }: IdeasPageProps) {
         })}
         voters={voters}
         winnerCount={winnerCount}
+        voterList={voterList}
       />
     </div>
   )

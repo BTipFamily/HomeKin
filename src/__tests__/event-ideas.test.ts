@@ -6,10 +6,12 @@ import {
   parseIdeaForm,
   priceLabel,
   rankIdeas,
+  voterSummary,
   votingInvite,
   votingStatus,
   winnersToFinalize,
   type Idea,
+  type VoterRow,
 } from '@/lib/event-ideas'
 
 function idea(id: string, overrides: Partial<Idea> = {}): Idea {
@@ -142,6 +144,64 @@ describe('canVote', () => {
 
   it('lets nobody vote before the list is sent', () => {
     expect(canVote(notSent, 'everyone', true)).toBe(false)
+  })
+})
+
+describe('voterSummary', () => {
+  const ideas = [idea('1', { title: 'Hike' }), idea('2', { title: 'Aquarium' })]
+  const person = (name: string, overrides: Partial<VoterRow> = {}): VoterRow => ({
+    id: name,
+    name,
+    role: 'member',
+    auth_user_id: `login-${name}`,
+    idea_votes: [],
+    ...overrides,
+  })
+  const votesFor = (...ids: string[]) => ids.map((idea_id) => ({ idea_id }))
+
+  it('lists voters with their picks by name, then who has not voted', () => {
+    const summary = voterSummary(
+      [
+        person('Zoe'),
+        person('Mia', { idea_votes: votesFor('1', '2') }),
+        person('Cal'),
+        person('Ada', { idea_votes: votesFor('1') }),
+      ],
+      ideas,
+      'everyone'
+    )
+    expect(summary.voted).toEqual([
+      { id: 'Ada', name: 'Ada', picks: ['Hike'] },
+      { id: 'Mia', name: 'Mia', picks: ['Aquarium', 'Hike'] },
+    ])
+    expect(summary.notVoted.map((p) => p.name)).toEqual(['Cal', 'Zoe'])
+  })
+
+  it('counts people with no login apart, since they cannot vote', () => {
+    const summary = voterSummary([person('Kid', { auth_user_id: null }), person('Cal')], ideas, 'everyone')
+    expect(summary.withoutLogin).toBe(1)
+    expect(summary.notVoted.map((p) => p.name)).toEqual(['Cal'])
+  })
+
+  it('leaves out members who were not asked when only the committee votes', () => {
+    const summary = voterSummary(
+      [person('Mia'), person('Kid', { auth_user_id: null }), person('Tess', { role: 'treasurer' })],
+      ideas,
+      'committee'
+    )
+    expect(summary).toEqual({ voted: [], notVoted: [{ id: 'Tess', name: 'Tess' }], withoutLogin: 0 })
+  })
+
+  it('keeps a voter who has since left the committee, and never passes on login ids', () => {
+    const summary = voterSummary([person('Mia', { idea_votes: votesFor('1') })], ideas, 'committee')
+    expect(summary.voted.map((p) => p.name)).toEqual(['Mia'])
+    expect(JSON.stringify(summary)).not.toContain('login-')
+  })
+
+  it('ignores votes for ideas that are not in this reunion', () => {
+    const summary = voterSummary([person('Mia', { idea_votes: votesFor('99') })], ideas, 'everyone')
+    expect(summary.voted).toEqual([])
+    expect(summary.notVoted.map((p) => p.name)).toEqual(['Mia'])
   })
 })
 
