@@ -206,9 +206,11 @@
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
-  --font-sans: var(--font-geist-sans);
+  /* The accented sets come first: each covers only its own letters. See
+     src/app/fonts/index.ts. */
+  --font-sans: var(--font-geist-sans-ext), var(--font-geist-sans-vietnamese), var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  --font-serif: var(--font-playfair);
+  --font-serif: var(--font-playfair-ext), var(--font-playfair-vietnamese), var(--font-playfair);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
