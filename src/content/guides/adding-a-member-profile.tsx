@@ -90,6 +90,12 @@ export default function Guide() {
         To find who still needs one, tick <UI>Missing photo</UI> in the directory&apos;s filters
         and work down the list. The number beside it is how many are left.
       </P>
+      <P>
+        Got a pile of them? Press <UI>Add Photos</UI> at the top of the directory and pick up to
+        100 at once. Files named after the person, like <strong>Linda Carter.jpg</strong>, are
+        matched for you; choose the name for the rest. Nothing is saved until you press{' '}
+        <UI>Save</UI>.
+      </P>
       <GuideNote title="Why not just use their Facebook picture?">
         <p>
           Facebook only gives a profile picture to the person it belongs to, and only after they
