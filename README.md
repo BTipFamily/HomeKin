@@ -259,6 +259,9 @@ Authentication → Users should show no Facebook identity left on your account.
 - **Spreadsheet import** — `.xlsx` or `.csv`, with a downloadable template.
   Validates everything before writing, previews exactly what will happen, and
   wires up parent/child and spouse relationships in the same pass.
+- **Bulk photos** (committee) — pick up to 100 profile photos at once, matched to
+  people by file name and checked before saving. Shrunk in the browser first,
+  which also strips location data.
 - **Merge duplicates** (admin) — finds likely duplicate profiles and folds one
   into the other, moving signups, balances, payments, relationships, households,
   photo tags, comments, likes and history across.

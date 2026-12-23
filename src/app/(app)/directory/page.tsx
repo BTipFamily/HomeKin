@@ -11,7 +11,7 @@ import { getInitials } from '@/lib/utils'
 import { canViewField } from '@/lib/visibility'
 import { formatBirthdayShort } from '@/lib/birthday'
 import { buildBranchTintMap, tintFor, type BranchTint } from '@/lib/branch-tint'
-import { Search, Plus, Cake, FileSpreadsheet } from 'lucide-react'
+import { Search, Plus, Cake, FileSpreadsheet, ImagePlus } from 'lucide-react'
 import type { Member, Role } from '@/types/database'
 
 interface DirectoryPageProps {
@@ -92,6 +92,14 @@ export default async function DirectoryPage({ searchParams }: DirectoryPageProps
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {canManage && (
+            <Button asChild variant="outline">
+              <Link href="/directory/photos">
+                <ImagePlus className="mr-1.5 h-4 w-4" />
+                Add Photos
+              </Link>
+            </Button>
+          )}
           {canManage && (
             <Button asChild variant="outline">
               <Link href="/directory/import">
